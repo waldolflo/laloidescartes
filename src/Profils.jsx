@@ -22,6 +22,10 @@ import {
   Check,
   Trophy,
   Settings,
+  Users,
+  Plus,
+  Pencil,
+  UserPlus,
 } from "lucide-react";
 
 export default function Profils({
@@ -34,6 +38,14 @@ export default function Profils({
   const [profil, setProfil] = useState(null);
   const [nom, setNom] = useState("");
   const [jeux, setJeux] = useState([]);
+  // Joueurs associés au profil
+  const [joueursEnfants, setJoueursEnfants] = useState([]);
+  const [nouveauJoueur, setNouveauJoueur] = useState("");
+  const [chargementJoueurs, setChargementJoueurs] = useState(false);
+  const [ajoutJoueurEnCours, setAjoutJoueurEnCours] = useState(false);
+  const [modificationJoueur, setModificationJoueur] = useState(null);
+
+  const MAX_JOUEURS_ENFANTS = 5;
 
   const SUPABASE_URL =
     "https://jahbkwrftliquqziwwva.supabase.co/functions/v1/delete-user";
@@ -170,6 +182,33 @@ export default function Profils({
     fetchPushDevicesCount();
     fetchNotifSettings();
   }, [authUser, setProfilGlobal]);
+
+  useEffect(() => {
+    if (!authUser) return;
+
+    fetchJoueursEnfants();
+  }, [authUser]);
+
+  const fetchJoueursEnfants = async () => {
+    if (!authUser) return;
+
+    setChargementJoueurs(true);
+
+    const { data, error } = await supabase
+      .from("joueurs")
+      .select("id, nom, actif")
+      .eq("enfants_de", authUser.id)
+      .order("nom", { ascending: true });
+
+    if (error) {
+      console.error("Erreur récupération joueurs :", error);
+      setChargementJoueurs(false);
+      return;
+    }
+
+    setJoueursEnfants(data || []);
+    setChargementJoueurs(false);
+  };
 
   const fetchPushDevicesCount = async () => {
     if (!authUser) return;
@@ -400,6 +439,108 @@ export default function Profils({
 
     setProfil(data);
     setProfilGlobal?.(data);
+  };
+
+  // Ajouter un joueur
+  const ajouterJoueurEnfant = async () => {
+    const nomJoueur = nouveauJoueur.trim();
+
+    if (!nomJoueur || !authUser) return;
+
+    if (joueursEnfants.length >= MAX_JOUEURS_ENFANTS) {
+      alert("⚠️ Tu ne peux pas avoir plus de 5 joueurs associés.");
+      return;
+    }
+
+    setAjoutJoueurEnCours(true);
+
+    const { data, error } = await supabase
+      .from("joueurs")
+      .insert({
+        nom: nomJoueur,
+        enfants_de: authUser.id,
+        actif: true,
+      })
+      .select("id, nom, actif")
+      .single();
+
+    if (error) {
+      console.error("Erreur ajout joueur :", error);
+      alert("❌ Impossible d'ajouter ce joueur.");
+      setAjoutJoueurEnCours(false);
+      return;
+    }
+
+    setJoueursEnfants((prev) =>
+      [...prev, data].sort((a, b) =>
+        a.nom.localeCompare(b.nom)
+      )
+    );
+
+    setNouveauJoueur("");
+    setAjoutJoueurEnCours(false);
+  };
+
+  // Modifier le nom d'un joueur
+  const modifierJoueurEnfant = async (joueur) => {
+    const nouveauNom = modificationJoueur?.nom?.trim();
+
+    if (!nouveauNom) return;
+
+    const { data, error } = await supabase
+      .from("joueurs")
+      .update({ nom: nouveauNom })
+      .eq("id", joueur.id)
+      .eq("enfants_de", authUser.id)
+      .select("id, nom, actif")
+      .single();
+
+    if (error) {
+      console.error("Erreur modification joueur :", error);
+      alert("❌ Impossible de modifier ce joueur.");
+      return;
+    }
+
+    setJoueursEnfants((prev) =>
+      prev
+        .map((j) => j.id === joueur.id ? data : j)
+        .sort((a, b) => a.nom.localeCompare(b.nom))
+    );
+
+    setModificationJoueur(null);
+  };
+
+  // Retirer ou réactiver un joueur
+  const toggleJoueurEnfant = async (joueur) => {
+    const nouvelEtat = !joueur.actif;
+
+    const confirmation = window.confirm(
+      nouvelEtat
+        ? `Réactiver ${joueur.nom} ?`
+        : `Retirer ${joueur.nom} de tes joueurs actifs ?`
+    );
+
+    if (!confirmation) return;
+
+    const { error } = await supabase
+      .from("joueurs")
+      .update({ actif: nouvelEtat })
+      .eq("id", joueur.id)
+      .eq("enfants_de", authUser.id);
+
+    if (error) {
+      console.error("Erreur changement statut joueur :", error);
+      alert("❌ Impossible de modifier le statut du joueur.");
+      return;
+    }
+
+    setJoueursEnfants((prev) =>
+      prev.map((j) =>
+        j.id === joueur.id
+          ? { ...j, actif: nouvelEtat }
+          : j
+      )
+    );
   };
 
   const handleDeleteAccount = async () => {
@@ -667,6 +808,216 @@ export default function Profils({
               <ShieldCheck className="w-4 h-4" />
               Rôle : {profil.role}
             </div>
+          </div>
+        </section>
+
+        {/* JOUEURS ASSOCIÉS */}
+        <section className="bg-white rounded-[2rem] border border-slate-200 shadow-xl overflow-hidden">
+
+          <div className="px-6 py-5 border-b border-slate-100 bg-gradient-to-r from-emerald-50 to-teal-50">
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-600 flex items-center justify-center shadow-lg">
+                <Users className="w-5 h-5 text-white" />
+              </div>
+
+              <div>
+                <h2 className="text-xl font-bold text-slate-900">
+                  Mes enfants
+                </h2>
+                <p className="text-sm text-slate-500">
+                  Gère les enfants que tu peux inscrire avec toi aux parties
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="p-6">
+
+            <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 mb-6">
+              <div className="flex items-start gap-3">
+                <Info className="w-5 h-5 text-emerald-700 mt-0.5" />
+
+                <p className="text-sm text-emerald-900 leading-relaxed">
+                  Tu peux créer jusqu'à <strong>5 enfants supplémentaires</strong>.
+                  Ils seront disponibles pour tous dans les classements et les scores.
+                  Lorsque tu t'inscris à une partie, tu pourras choisir au cas par cas
+                  lesquels t'accompagnent.
+                </p>
+              </div>
+            </div>
+
+            {/* COMPTEUR */}
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="font-bold text-slate-800">
+                Mes enfants associés
+              </h3>
+
+              <span className="px-3 py-1 rounded-full bg-violet-100 text-violet-700 text-sm font-bold">
+                {joueursEnfants.length}/{MAX_JOUEURS_ENFANTS}
+              </span>
+            </div>
+
+            {/* LISTE */}
+            {chargementJoueurs ? (
+              <div className="py-8 text-center text-slate-500">
+                <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2" />
+                Chargement des enfants...
+              </div>
+            ) : joueursEnfants.length === 0 ? (
+              <div className="py-8 rounded-2xl border-2 border-dashed border-slate-200 text-center">
+                <Users className="w-10 h-10 mx-auto text-slate-300 mb-3" />
+                <p className="font-semibold text-slate-700">
+                  Aucun enfant associé
+                </p>
+                <p className="text-sm text-slate-500 mt-1">
+                  Ajoute un enfant pour pouvoir l'inscrire à tes prochaines parties.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {joueursEnfants.map((joueur) => (
+                  <div
+                    key={joueur.id}
+                    className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl border ${
+                      joueur.actif
+                        ? "bg-slate-50 border-slate-200"
+                        : "bg-slate-100 border-slate-200 opacity-70"
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-11 h-11 rounded-xl bg-white shadow-sm flex items-center justify-center">
+                        <User className="w-5 h-5 text-emerald-600" />
+                      </div>
+
+                      <div>
+                        {modificationJoueur?.id === joueur.id ? (
+                          <input
+                            autoFocus
+                            value={modificationJoueur.nom}
+                            onChange={(e) =>
+                              setModificationJoueur({
+                                ...modificationJoueur,
+                                nom: e.target.value,
+                              })
+                            }
+                            className="px-3 py-2 rounded-xl border border-violet-300 outline-none focus:ring-2 focus:ring-violet-200"
+                            maxLength={40}
+                          />
+                        ) : (
+                          <>
+                            <p className="font-bold text-slate-800">
+                              {joueur.nom}
+                            </p>
+                            <p className={`text-xs font-semibold ${
+                              joueur.actif
+                                ? "text-emerald-600"
+                                : "text-slate-500"
+                            }`}>
+                              {joueur.actif ? "Joueur actif" : "Joueur désactivé"}
+                            </p>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      {modificationJoueur?.id === joueur.id ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => modifierJoueurEnfant(joueur)}
+                            className="px-3 py-2 rounded-xl bg-emerald-600 text-white text-sm font-semibold"
+                          >
+                            <Check className="w-4 h-4" />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setModificationJoueur(null)}
+                            className="px-3 py-2 rounded-xl bg-slate-200 text-slate-700 text-sm font-semibold"
+                          >
+                            Annuler
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            disabled={!joueur.actif}
+                            onClick={() =>
+                              setModificationJoueur({
+                                id: joueur.id,
+                                nom: joueur.nom,
+                              })
+                            }
+                            className="p-2 rounded-xl bg-white border border-slate-200 text-slate-600 hover:text-violet-600 disabled:opacity-40"
+                            title="Modifier le nom"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => toggleJoueurEnfant(joueur)}
+                            className={`px-3 py-2 rounded-xl text-sm font-semibold ${
+                              joueur.actif
+                                ? "bg-red-50 text-red-600 hover:bg-red-100"
+                                : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                            }`}
+                          >
+                            {joueur.actif ? "Désactiver" : "Réactiver"}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* AJOUT */}
+            {joueursEnfants.length < MAX_JOUEURS_ENFANTS && (
+              <div className="mt-6 pt-6 border-t border-slate-100">
+                <h3 className="font-bold text-slate-800 mb-3">
+                  Ajouter un enfant
+                </h3>
+
+                <div className="flex flex-col sm:flex-row gap-3">
+                  <input
+                    type="text"
+                    value={nouveauJoueur}
+                    onChange={(e) => setNouveauJoueur(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") ajouterJoueurEnfant();
+                    }}
+                    maxLength={40}
+                    placeholder="Prénom ou pseudo du joueur"
+                    className="flex-1 px-4 py-3 rounded-2xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 outline-none transition"
+                  />
+
+                  <button
+                    type="button"
+                    onClick={ajouterJoueurEnfant}
+                    disabled={!nouveauJoueur.trim() || ajoutJoueurEnCours}
+                    className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-semibold shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {ajoutJoueurEnCours ? (
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <UserPlus className="w-4 h-4" />
+                    )}
+                    Ajouter
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {joueursEnfants.length >= MAX_JOUEURS_ENFANTS && (
+              <div className="mt-5 p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-sm font-medium">
+                Tu as atteint la limite de 5 enfants associés à ton compte.
+              </div>
+            )}
+
           </div>
         </section>
 

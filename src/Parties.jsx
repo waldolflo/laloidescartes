@@ -53,6 +53,10 @@ export default function Parties({ user, authUser }) {
   const [partieAPartager, setPartieAPartager] = useState(null);
   const [extensionsOuvertes, setExtensionsOuvertes] = useState(null);
   const [scoresOuverts, setScoresOuverts] = useState(null);
+  const [inscriptionModalPartie, setInscriptionModalPartie] = useState(null);
+  const [enfantsDisponibles, setEnfantsDisponibles] = useState([]);
+  const [enfantsSelectionnes, setEnfantsSelectionnes] = useState([]);
+  const [inscriptionLoading, setInscriptionLoading] = useState(false);
 
   // ============================================================
   // COULEUR GÉNÉRALE
@@ -145,8 +149,13 @@ export default function Parties({ user, authUser }) {
       // 2️⃣ Inscriptions
       const { data: allInscriptions } = await supabase
         .from("inscriptions")
-        .select("partie_id, utilisateur_id, rank, score")
+        .select("partie_id, utilisateur_id, joueur_id, rank, score")
         .in("partie_id", partieIds);
+
+      // Joueurs enfants inscrits aux parties
+      const { data: joueursInscrits } = await supabase
+        .from("joueurs")
+        .select("id, nom");
 
       // 3️⃣ Profils
       const { data: profilsData } = await supabase
@@ -188,6 +197,9 @@ export default function Parties({ user, authUser }) {
             ...i,
             profil: profilsData?.find(
               (u) => u.id === i.utilisateur_id
+            ),
+            joueur: joueursInscrits?.find(
+              (j) => String(j.id) === String(i.joueur_id)
             ),
           }));
 
@@ -238,35 +250,141 @@ export default function Parties({ user, authUser }) {
   // ============================================================
 
   const toggleInscription = async (partie) => {
+    if (!currentUser?.id) return;
+
     const isInscrit = partie.inscrits?.some(
       (i) => i.utilisateur_id === currentUser.id
     );
 
+    // Désinscription du compte principal et de ses enfants inscrits avec lui
     if (isInscrit) {
-      await supabase
+      const { data: mesEnfants, error: enfantsError } = await supabase
+        .from("joueurs")
+        .select("id")
+        .eq("enfants_de", currentUser.id);
+
+      if (enfantsError) {
+        console.error("Erreur récupération des profils enfants :", enfantsError);
+        alert("Impossible de récupérer les profils enfants.");
+        return;
+      }
+
+      const enfantIds = (mesEnfants || []).map((enfant) => enfant.id);
+
+      const { error: parentError } = await supabase
         .from("inscriptions")
         .delete()
         .eq("partie_id", partie.id)
         .eq("utilisateur_id", currentUser.id);
-    } else {
+
+      if (parentError) {
+        console.error("Erreur désinscription :", parentError);
+        alert("La désinscription n'a pas pu être effectuée.");
+        return;
+      }
+
+      if (enfantIds.length > 0) {
+        const { error: enfantsDeleteError } = await supabase
+          .from("inscriptions")
+          .delete()
+          .eq("partie_id", partie.id)
+          .in("joueur_id", enfantIds);
+
+        if (enfantsDeleteError) {
+          console.error("Erreur désinscription des enfants :", enfantsDeleteError);
+          alert("Le compte principal est désinscrit, mais une erreur est survenue pour les enfants.");
+        }
+      }
+
+      await fetchParties();
+      return;
+    }
+
+    // Récupération des enfants rattachés au compte
+    const { data: enfants, error } = await supabase
+      .from("joueurs")
+      .select("id, nom")
+      .eq("enfants_de", currentUser.id)
+      .eq("actif", true)
+      .order("nom", { ascending: true });
+
+    if (error) {
+      console.error("Erreur récupération des profils enfants :", error);
+      alert("Impossible de récupérer les profils enfants.");
+      return;
+    }
+
+    // Sans enfant : inscription directe, sans modale
+    if (!enfants?.length) {
       if (
-        (partie.inscrits?.length || 0) >=
-        (partie.jeux?.max_joueurs || 0)
+        partie.jeux?.max_joueurs > 0 &&
+        (partie.inscrits?.length || 0) >= partie.jeux.max_joueurs
       ) {
         return alert("La partie est complète !");
       }
 
-      await supabase
+      const { error: insertError } = await supabase
         .from("inscriptions")
-        .insert([
-          {
-            partie_id: partie.id,
-            utilisateur_id: currentUser.id,
-          },
-        ]);
+        .insert([{ partie_id: partie.id, utilisateur_id: currentUser.id }]);
+
+      if (insertError) {
+        console.error("Erreur inscription :", insertError);
+        alert("L'inscription n'a pas pu être effectuée.");
+      }
+
+      await fetchParties();
+      return;
     }
 
-    fetchParties();
+    // Avec enfants : ouverture de la modale de sélection
+    setEnfantsDisponibles(enfants);
+    setEnfantsSelectionnes([]);
+    setInscriptionModalPartie(partie);
+  };
+
+  const confirmerInscriptionAvecEnfants = async () => {
+    if (!inscriptionModalPartie || !currentUser?.id || inscriptionLoading) return;
+
+    const nombreParticipants = 1 + enfantsSelectionnes.length;
+    const placesRestantes =
+      (inscriptionModalPartie.jeux?.max_joueurs || 0) -
+      (inscriptionModalPartie.inscrits?.length || 0);
+
+    if (
+      inscriptionModalPartie.jeux?.max_joueurs > 0 &&
+      nombreParticipants > placesRestantes
+    ) {
+      alert(`Il ne reste que ${Math.max(placesRestantes, 0)} place(s) pour cette partie.`);
+      return;
+    }
+
+    setInscriptionLoading(true);
+
+    const inscriptions = [
+      { partie_id: inscriptionModalPartie.id, utilisateur_id: currentUser.id, joueur_id: null },
+      ...enfantsDisponibles
+        .filter((enfant) => enfantsSelectionnes.includes(enfant.id))
+        .map((enfant) => ({
+          partie_id: inscriptionModalPartie.id,
+          utilisateur_id: null,
+          joueur_id: enfant.id,
+        })),
+    ];
+
+    const { error } = await supabase.from("inscriptions").insert(inscriptions);
+
+    setInscriptionLoading(false);
+
+    if (error) {
+      console.error("Erreur inscription des participants :", error);
+      alert("L'inscription n'a pas pu être effectuée.");
+      return;
+    }
+
+    setInscriptionModalPartie(null);
+    setEnfantsDisponibles([]);
+    setEnfantsSelectionnes([]);
+    await fetchParties();
   };
 
   // ============================================================
@@ -1080,6 +1198,102 @@ export default function Parties({ user, authUser }) {
         )}
 
         {/* ========================================================
+            MODALE INSCRIPTION DES ENFANTS
+            ======================================================== */}
+        {inscriptionModalPartie && (
+          <div
+            className="fixed inset-0 z-[110] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget && !inscriptionLoading) {
+                setInscriptionModalPartie(null);
+              }
+            }}
+          >
+            <div className="w-full max-w-md overflow-hidden rounded-[2rem] bg-white shadow-2xl">
+              <div className={`relative bg-gradient-to-br ${couleurParties} px-6 py-5 text-white`}>
+                <button
+                  type="button"
+                  onClick={() => setInscriptionModalPartie(null)}
+                  disabled={inscriptionLoading}
+                  className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full bg-white/10 hover:bg-white/20"
+                  aria-label="Fermer"
+                >
+                  <X size={19} />
+                </button>
+                <div className="flex items-center gap-3">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10">
+                    <Users size={23} />
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-widest text-purple-200">Inscription</p>
+                    <h2 className="text-xl font-black">Qui vient jouer ?</h2>
+                  </div>
+                </div>
+              </div>
+
+              <div className="p-6">
+                <p className="mb-4 text-sm text-gray-600">
+                  Ton inscription est automatiquement prise en compte. Tu peux également inscrire les enfants qui t'accompagnent.
+                </p>
+
+                <div className="mb-3 flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
+                  <CheckCircle2 className="text-emerald-600" size={20} />
+                  <span className="font-bold text-gray-800">Moi ({user?.nom || authUser?.nom || "Mon compte"})</span>
+                  <span className="ml-auto text-xs font-bold text-emerald-700">Inscrit</span>
+                </div>
+
+                <p className="mb-2 text-sm font-black text-gray-800">Ajouter des enfants</p>
+                <div className="space-y-2">
+                  {enfantsDisponibles.map((enfant) => {
+                    const checked = enfantsSelectionnes.includes(enfant.id);
+                    return (
+                      <label key={enfant.id} className="flex cursor-pointer items-center gap-3 rounded-xl border border-gray-200 p-3 transition hover:bg-purple-50">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => setEnfantsSelectionnes((prev) =>
+                            e.target.checked
+                              ? [...prev, enfant.id]
+                              : prev.filter((id) => id !== enfant.id)
+                          )}
+                          className="h-5 w-5 rounded accent-purple-600"
+                        />
+                        <span className="font-semibold text-gray-700">{enfant.nom}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+
+                {inscriptionModalPartie.jeux?.max_joueurs > 0 && (
+                  <p className="mt-3 text-xs text-gray-500">
+                    {Math.max(0, inscriptionModalPartie.jeux.max_joueurs - (inscriptionModalPartie.inscrits?.length || 0))} place(s) disponible(s) — {1 + enfantsSelectionnes.length} participant(s) sélectionné(s).
+                  </p>
+                )}
+
+                <div className="mt-6 flex gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setInscriptionModalPartie(null)}
+                    disabled={inscriptionLoading}
+                    className="flex-1 rounded-xl bg-gray-100 px-4 py-3 font-bold text-gray-700 hover:bg-gray-200"
+                  >
+                    Annuler
+                  </button>
+                  <button
+                    type="button"
+                    onClick={confirmerInscriptionAvecEnfants}
+                    disabled={inscriptionLoading}
+                    className="flex-1 rounded-xl bg-gradient-to-r from-emerald-500 to-green-600 px-4 py-3 font-black text-white shadow-lg hover:shadow-xl disabled:opacity-60"
+                  >
+                    {inscriptionLoading ? "Inscription…" : "Confirmer"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ========================================================
             TITRE RESULTATS
             ======================================================== */}
 
@@ -1492,19 +1706,19 @@ export default function Parties({ user, authUser }) {
                           <div
                             key={
                               i.utilisateur_id ||
-                              `inscrit-${p.id}-${index}`
+                              (i.joueur_id ? `joueur-${i.joueur_id}` : `inscrit-${p.id}-${index}`)
                             }
                             className="flex items-center gap-2 px-3 py-2 rounded-xl bg-gray-50 border border-gray-100"
                           >
 
                             <div className="w-7 h-7 rounded-full bg-gradient-to-br from-purple-500 to-indigo-600 text-white flex items-center justify-center text-xs font-black">
-                              {(i.profil?.nom || "?")
+                              {(i.profil?.nom || i.joueur?.nom || "?")
                                 .charAt(0)
                                 .toUpperCase()}
                             </div>
 
                             <span className="font-semibold text-sm text-gray-700 truncate">
-                              {i.profil?.nom || "Joueur"}
+                              {i.profil?.nom || i.joueur?.nom || "Joueur"}
                             </span>
 
                             {i.utilisateur_id === currentUser.id && (
