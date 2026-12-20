@@ -22,6 +22,7 @@ import {
   Library,
   X,
   Share2,
+  Trash2,
 } from "lucide-react";
 
 const LOGO_URL =
