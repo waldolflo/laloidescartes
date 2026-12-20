@@ -1514,25 +1514,65 @@ export default function Catalogue({ user }) {
 
                   {user && (
                     <div className="mt-4 space-y-2 pt-1">
-
-                      {(j.utilisateur_id ===
-                        user.id ||
-                        userRole ===
-                          "admin" ||
-                        userRole ===
-                          "ludoplus") && (
-
+                      <div className="flex gap-2 pt-1">
+                        {/* Partage : disponible aussi pour les visiteurs non connectés */}
                         <button
-                          onClick={() =>
-                            setEditingJeu(j)
-                          }
-                          className="w-full inline-flex items-center justify-center gap-2 bg-amber-500 text-white px-3 py-2.5 rounded-xl font-bold hover:bg-amber-600 hover:-translate-y-0.5 transition"
+                          type="button"
+                          onClick={() => shareJeu(j)}
+                          className="flex-1 h-10 rounded-xl bg-green-500 hover:bg-green-600 text-white flex items-center justify-center shadow-md transition-all hover:-translate-y-0.5"
+                          title={`Partager la fiche de ${j.nom}`}
                         >
-                          <Pencil size={16} />
-                          Modifier
+                          <Share2 size={17} />
                         </button>
 
-                      )}
+                        {(j.utilisateur_id ===
+                          user.id ||
+                          userRole ===
+                            "admin" ||
+                          userRole ===
+                            "ludoplus") && (
+
+                          <button
+                            onClick={() =>
+                              setEditingJeu(j)
+                            }
+                            className="flex-1 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center shadow-md hover:bg-amber-600 transition"
+                          >
+                            <Pencil size={17} />
+                          </button>
+
+                        )}
+
+                        {/* Supprimer */}
+                        {(j.utilisateur_id ===
+                          user.id ||
+                          userRole ===
+                            "admin") && (
+                          <button
+                            onClick={async () => {
+                              if (
+                                !window.confirm(
+                                  "Supprimer ce jeu de la ludothèque ?"
+                                )
+                              ) {
+                                return;
+                              }
+
+                              await supabase
+                                .from("jeux")
+                                .delete()
+                                .eq("id", j.id);
+
+                              fetchJeux();
+                            }}
+                            className="flex-1 h-10 rounded-xl bg-red-600 text-white flex items-center justify-center shadow-md hover:bg-red-700 transition"
+                            title="Supprimer"
+                            aria-label="Supprimer"
+                          >
+                            <Trash2 size={17} />
+                          </button>
+                        )}
+                      </div>
 
                       {(userRole ===
                         "admin" ||
@@ -1554,23 +1594,8 @@ export default function Catalogue({ user }) {
                         </button>
 
                       )}
-
                     </div>
                   )}
-
-                  {/* Partage : disponible aussi pour les visiteurs non connectés */}
-                  <div className="mt-3">
-                    <button
-                      type="button"
-                      onClick={() => shareJeu(j)}
-                      className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-purple-200 bg-purple-50 px-3 py-2.5 text-sm font-bold text-purple-700 hover:bg-purple-100 hover:border-purple-300 transition"
-                      title={`Partager la fiche de ${j.nom}`}
-                    >
-                      <Share2 size={17} />
-                      Partager la fiche
-                    </button>
-                  </div>
-
                 </div>
 
               </div>
