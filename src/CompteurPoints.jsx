@@ -37,47 +37,48 @@ const sortPlayersByScore = (players) =>
     }));
 
 const getPlayerRanking = (players) => {
-  const ordered = [...players].sort((a, b) => {
-    // Le vainqueur désigné est toujours en première position.
-    if (a.is_winner && !b.is_winner) return -1;
-    if (!a.is_winner && b.is_winner) return 1;
+  const getScore = (player) => {
+    const score = Number(player.score);
+    return Number.isFinite(score) ? score : 0;
+  };
 
-    // Les autres sont classés par score décroissant.
-    const difference = (Number(b.score) || 0) - (Number(a.score) || 0);
+  // Séparer les vainqueurs désignés des autres joueurs.
+  const winners = players
+    .filter(p => p.is_winner)
+    .sort((a, b) => {
+      const difference = getScore(b) - getScore(a);
+      return difference || (a.sort_order ?? 0) - (b.sort_order ?? 0);
+    });
 
-    // En cas d'égalité, on conserve l'ordre des joueurs.
-    return difference || (a.sort_order ?? 0) - (b.sort_order ?? 0);
-  });
+  const others = players
+    .filter(p => !p.is_winner)
+    .sort((a, b) => {
+      const difference = getScore(b) - getScore(a);
+      return difference || (a.sort_order ?? 0) - (b.sort_order ?? 0);
+    });
+
+  // Les vainqueurs sont toujours affichés avant les autres.
+  const ordered = [...winners, ...others];
 
   const ranks = new Map();
-  const winner = ordered.find(p => p.is_winner);
 
   let previousScore = null;
   let rank = 0;
 
   ordered.forEach((player, index) => {
-    if (player.is_winner) {
+    const score = getScore(player);
+
+    if (index === 0) {
       rank = 1;
-    } else if (winner) {
-      // Le classement des autres joueurs commence au rang 2.
-      if (index === 1 || Number(player.score) !== previousScore) {
-        rank = index + 1;
-      }
-    } else {
-      // Classement classique sans vainqueur désigné.
-      if (previousScore === null || Number(player.score) !== previousScore) {
-        rank = index + 1;
-      }
+    } else if (score !== previousScore) {
+      rank = index + 1;
     }
 
     ranks.set(player.id, rank);
-
-    if (!player.is_winner) {
-      previousScore = Number(player.score) || 0;
-    }
+    previousScore = score;
   });
 
-  return { ordered, ranks, winner };
+  return { ordered, ranks, winners };
 };
     
 const dateLocale = (date) => date
@@ -788,12 +789,12 @@ export default function CompteurPoints({ user, authUser }) {
               <div className="p-5 sm:p-6">
 
                 {(() => {
-                  const { winner, ordered, ranks: rankById } =
+                  const { winners, ordered, ranks: rankById } =
                     getPlayerRanking(participants);
 
                   return (
                     <>
-                      {winner && (
+                      {winners.length > 0 && (
                         <div className="mb-5 rounded-2xl border-2 border-yellow-400 bg-gradient-to-r from-yellow-50 to-amber-100 p-4 flex items-center gap-4">
                           <div className="w-14 h-14 rounded-2xl bg-yellow-400 text-yellow-950 flex items-center justify-center flex-shrink-0">
                             <Crown size={30} />
@@ -803,10 +804,10 @@ export default function CompteurPoints({ user, authUser }) {
                               Vainqueur désigné
                             </p>
                             <p className="text-xl font-black text-yellow-950 truncate">
-                              {winner.player_name}
+                              {winners.map(p => p.player_name).join(", ")}
                             </p>
                             <p className="text-sm text-yellow-800">
-                              {Number(winner.score) || 0} points
+                              {winners.map(p => `${Number(p.score) || 0} points`).join(" · ")}
                             </p>
                           </div>
                           <Trophy size={28} className="ml-auto text-yellow-600 flex-shrink-0" />
@@ -1126,7 +1127,7 @@ export default function CompteurPoints({ user, authUser }) {
                     <div className={`uppercase tracking-wider text-gray-500 font-bold ${
                       compact ? "text-[9px] sm:text-xs" : "text-xs tracking-widest"
                     }`}>
-                      {index === 0 ? "🏆 1er joueur" : `Joueur ${index + 1}`}
+                      {p.is_winner ? "🏆" : `Joueur ${index + 1}`}
                     </div>
 
                     <h3 className={`font-black text-gray-900 truncate ${
