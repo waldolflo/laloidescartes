@@ -54,15 +54,20 @@ const getPlayerRanking = (players) => {
   const ordered = [...winners, ...others];
   const ranks = new Map();
 
-  let previousScore = null;
-  let rank = 0;
+  // Tous les vainqueurs obtiennent le rang 1
+  winners.forEach(player => {
+    ranks.set(player.id, 1);
+  });
 
-  // Classement des vainqueurs.
-  winners.forEach((player, index) => {
+  // Les autres joueurs commencent au rang 2
+  let previousScore = null;
+  let rank = 1;
+
+  others.forEach((player, index) => {
     const score = getScore(player);
 
     if (index === 0 || score !== previousScore) {
-      rank = index + 1;
+      rank = index + 2;
     }
 
     ranks.set(player.id, rank);
@@ -622,7 +627,7 @@ export default function CompteurPoints({ user, authUser }) {
         }
         const { error: scoreError } = await supabase.from("inscriptions").update({
           score: Number(p.score) || 0,
-          rank: ranks.get(p.id) || 1
+          rank: p.is_winner ? 1 : ranks.get(p.id)
         }).eq("id", inscriptionId);
         if (scoreError) throw scoreError;
       }
@@ -1131,7 +1136,14 @@ export default function CompteurPoints({ user, authUser }) {
                     <div className={`uppercase tracking-wider text-gray-500 font-bold ${
                       compact ? "text-[9px] sm:text-xs" : "text-xs tracking-widest"
                     }`}>
-                      {p.is_winner ? `🏆 Joueur ${index + 1}` : `Joueur ${index + 1}`}
+                      {p.is_winner ? (
+                        <span className="inline-flex items-center gap-1 mt-1 rounded-full bg-yellow-400 text-yellow-950 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide">
+                          <Crown size={12} />
+                          Joueur {index + 1}
+                        </span>
+                      ) : (
+                        `Joueur ${index + 1}`
+                      )}
                     </div>
 
                     <h3 className={`font-black text-gray-900 truncate ${
@@ -1139,11 +1151,6 @@ export default function CompteurPoints({ user, authUser }) {
                         ? "text-[13px] sm:text-xl mt-0.5"
                         : "text-xl mt-1"
                     }`}>
-                      {p.is_winner && (
-                        <span className="inline-flex items-center gap-1 mt-1 rounded-full bg-yellow-400 text-yellow-950 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide">
-                          <Crown size={12} />
-                        </span>
-                      )}
                       {p.player_name}
                     </h3>
                   </div>
