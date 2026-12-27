@@ -17,6 +17,7 @@ import Archives from "./Archives";
 import Inscriptions from "./Inscriptions";
 import Statistiques from "./Statistiques";
 import CompteurPoints from "./CompteurPoints";
+import LanceurDes from "./LanceurDes";
 import Profils from "./Profils";
 import AdminUtilisateurs from "./AdminUtilisateurs";
 import AdminEvenements from "./AdminEvenements";
@@ -131,7 +132,8 @@ function Navbar({ currentUser, authUser, onLogout }) {
                       to === "/outils"
                         ? location.pathname.startsWith("/outils") ||
                           location.pathname === "/statistiques" ||
-                          location.pathname === "/compteur-points"
+                          location.pathname === "/compteur-points" ||
+                          location.pathname === "/lanceur-des"
                         : location.pathname === to;
 
                     if (to === "/outils") {
@@ -176,6 +178,17 @@ function Navbar({ currentUser, authUser, onLogout }) {
                               >
                                 <Calculator size={17} />
                                 Compteur de points
+                              </Link>
+                              <Link
+                                to="/lanceur-des"
+                                className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors ${
+                                  location.pathname === "/lanceur-des"
+                                    ? "bg-purple-100 text-purple-900"
+                                    : "text-gray-700 hover:bg-gray-100"
+                                }`}
+                              >
+                                <Dices size={17} />
+                                Lancer un dé
                               </Link>
                             </div>
                           </div>
@@ -298,7 +311,8 @@ function Navbar({ currentUser, authUser, onLogout }) {
             to === "/outils"
               ? location.pathname.startsWith("/outils") ||
                 location.pathname === "/statistiques" ||
-                location.pathname === "/compteur-points"
+                location.pathname === "/compteur-points" ||
+                location.pathname === "/lanceur-des"
               : location.pathname === to;
 
           return (
@@ -377,6 +391,12 @@ function OutilsAccueil() {
       label: "Compteur de points",
       description: "Accéder au compteur de points des parties.",
       icon: Calculator,
+    },
+    {
+      to: "/lanceur-des",
+      label: "Lancer un dé",
+      description: "Lancer un ou plusieurs dés avec un résultat aléatoire.",
+      icon: Dices,
     },
   ];
 
@@ -528,6 +548,11 @@ function AnimatedRoutes({
               <Route
                 path="/compteur-points"
                 element={<CompteurPoints user={currentUser} authUser={authUser} />}
+              />
+
+              <Route
+                path="/lanceur-des"
+                element={<LanceurDes />}
               />
 
               <Route
