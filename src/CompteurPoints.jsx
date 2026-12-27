@@ -779,6 +779,12 @@ export default function CompteurPoints({ user, authUser }) {
                           key={p.id}
                           className="flex items-center justify-between gap-3 rounded-xl bg-gray-50 px-3 py-2"
                         >
+                          {p.type === "user" ? (
+                            <UserRound size={17} className="text-indigo-600" />
+                          ) : (
+                            <UserRoundPlus size={17} className="text-purple-600" />
+                          )}
+                          
                           <span className="font-semibold text-gray-800">
                             {p.player_name}
                           </span>
