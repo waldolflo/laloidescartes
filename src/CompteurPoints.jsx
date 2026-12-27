@@ -887,143 +887,212 @@ export default function CompteurPoints({ user, authUser }) {
           </div>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 mt-4">
-          {participants.map((p, index) => (
-            <div
-              key={p.id}
-              className="relative border rounded-3xl shadow-sm p-5 flex flex-col transition-all duration-300"
-              style={{
-                backgroundColor: p.card_color || "#FFFFFF",
-                borderColor: p.card_color || "#E5E7EB",
-              }}
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="text-xs uppercase tracking-widest text-gray-500 font-bold">
-                    {index === 0 ? "🏆 1er joueur" : `Joueur ${index + 1}`}
+        
+        <div className={`grid ${
+          participants.length >= 4
+            ? "grid-cols-2 sm:grid-cols-2 xl:grid-cols-3 gap-2 sm:gap-4"
+            : "grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4"
+        } mt-4`}>
+          {participants.map((p, index) => {
+            const compact = participants.length >= 4;
+
+            return (
+              <div
+                key={p.id}
+                className={`relative border shadow-sm flex flex-col transition-all duration-300 ${
+                  compact
+                    ? "rounded-2xl sm:rounded-3xl p-2 sm:p-5"
+                    : "rounded-3xl p-5"
+                }`}
+                style={{
+                  backgroundColor: p.card_color || "#FFFFFF",
+                  borderColor: p.card_color || "#E5E7EB",
+                }}
+              >
+                {/* NOM DU JOUEUR ET COMMANDES */}
+                <div className={`flex items-center justify-between ${
+                  compact ? "gap-1" : "items-start gap-3"
+                }`}>
+                  <div className="min-w-0 flex-1">
+                    <div className={`uppercase tracking-wider text-gray-500 font-bold ${
+                      compact ? "text-[9px] sm:text-xs" : "text-xs tracking-widest"
+                    }`}>
+                      {index === 0 ? "🏆 1er joueur" : `Joueur ${index + 1}`}
+                    </div>
+
+                    <h3 className={`font-black text-gray-900 truncate ${
+                      compact
+                        ? "text-sm sm:text-xl mt-0.5"
+                        : "text-xl mt-1"
+                    }`}>
+                      {p.player_name}
+                    </h3>
                   </div>
-                  <h3 className="text-xl font-black text-gray-900 truncate mt-1">
-                    {p.player_name}
-                  </h3>
+
+                  <div className={`flex items-center flex-shrink-0 ${
+                    compact ? "gap-0 sm:gap-1" : "gap-1"
+                  }`}>
+                    <button
+                      onClick={() => resetScore(p.id)}
+                      className={`rounded-lg bg-white/70 hover:bg-white text-gray-600 hover:text-indigo-700 flex items-center justify-center shadow-sm ${
+                        compact ? "w-7 h-7 sm:w-9 sm:h-9" : "w-9 h-9 rounded-xl"
+                      }`}
+                      title="Remettre le score à zéro"
+                      aria-label={`Remettre le score de ${p.player_name} à zéro`}
+                    >
+                      <RotateCcw size={compact ? 14 : 17} />
+                    </button>
+
+                    <label
+                      className={`bg-white/70 hover:bg-white flex items-center justify-center cursor-pointer shadow-sm ${
+                        compact ? "w-7 h-7 sm:w-9 sm:h-9 rounded-lg" : "w-9 h-9 rounded-xl"
+                      }`}
+                      title="Choisir la couleur du joueur"
+                    >
+                      <input
+                        type="color"
+                        value={p.card_color || "#FFFFFF"}
+                        onChange={e => changePlayerColor(p.id, e.target.value)}
+                        className="absolute opacity-0 w-0 h-0"
+                      />
+                      <span className={compact ? "text-sm sm:text-lg" : "text-lg"}>
+                        🎨
+                      </span>
+                    </label>
+
+                    <button
+                      onClick={() => removePlayer(p.id)}
+                      className={`text-gray-500 hover:text-red-600 hover:bg-white/70 flex items-center justify-center ${
+                        compact ? "w-7 h-7 sm:w-9 sm:h-9 rounded-lg" : "w-9 h-9 rounded-xl"
+                      }`}
+                      title="Retirer ce joueur"
+                      aria-label={`Retirer ${p.player_name}`}
+                    >
+                      <X size={compact ? 15 : 18} />
+                    </button>
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-1">
-                  {/* Remettre le score à zéro */}
+                {/* SCORE ET BOUTONS + / - */}
+                <div className={`flex items-center justify-center ${
+                  compact
+                    ? "gap-1 sm:gap-3 my-2 sm:my-5"
+                    : "gap-3 my-5"
+                }`}>
                   <button
-                    onClick={() => resetScore(p.id)}
-                    className="w-9 h-9 rounded-xl bg-white/70 hover:bg-white text-gray-600 hover:text-indigo-700 flex items-center justify-center shadow-sm"
-                    title="Remettre le score à zéro"
-                    aria-label={`Remettre le score de ${p.player_name} à zéro`}
+                    onClick={() => changeScore(p.id, -1)}
+                    className={`rounded-xl bg-white/80 hover:bg-white text-gray-800 flex items-center justify-center shadow-sm active:scale-95 flex-shrink-0 ${
+                      compact
+                        ? "w-8 h-8 sm:w-14 sm:h-14 sm:rounded-2xl"
+                        : "w-14 h-14 rounded-2xl"
+                    }`}
+                    aria-label={`Retirer un point à ${p.player_name}`}
                   >
-                    <RotateCcw size={17} />
+                    <Minus size={compact ? 17 : 24} />
                   </button>
 
-                  {/* Changer la couleur */}
-                  <label
-                    className="w-9 h-9 rounded-xl bg-white/70 hover:bg-white flex items-center justify-center cursor-pointer shadow-sm"
-                    title="Choisir la couleur du joueur"
-                  >
-                    <input
-                      type="color"
-                      value={p.card_color || "#FFFFFF"}
-                      onChange={e => changePlayerColor(p.id, e.target.value)}
-                      className="absolute opacity-0 w-0 h-0"
-                    />
-                    <span className="text-lg">🎨</span>
-                  </label>
+                  <input
+                    type="number"
+                    value={p.score}
+                    onChange={e => editScore(p.id, e.target.value)}
+                    onBlur={() => validateScore(p.id)}
+                    onKeyDown={e => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        e.currentTarget.blur();
+                      }
+                    }}
+                    className={`min-w-0 text-center font-black tabular-nums text-gray-900 border-0 border-b-2 border-gray-400/40 focus:border-indigo-500 focus:outline-none bg-transparent ${
+                      compact
+                        ? "w-full text-2xl sm:text-5xl py-1 sm:py-2"
+                        : "w-36 text-5xl py-2"
+                    }`}
+                    aria-label={`Score de ${p.player_name}`}
+                  />
 
-                  {/* Supprimer le joueur */}
                   <button
-                    onClick={() => removePlayer(p.id)}
-                    className="w-9 h-9 rounded-xl text-gray-500 hover:text-red-600 hover:bg-white/70 flex items-center justify-center"
-                    title="Retirer ce joueur"
+                    onClick={() => changeScore(p.id, 1)}
+                    className={`rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white flex items-center justify-center shadow-sm active:scale-95 flex-shrink-0 ${
+                      compact
+                        ? "w-8 h-8 sm:w-14 sm:h-14 sm:rounded-2xl"
+                        : "w-14 h-14 rounded-2xl"
+                    }`}
+                    aria-label={`Ajouter un point à ${p.player_name}`}
                   >
-                    <X size={18}/>
+                    <Plus size={compact ? 17 : 24} />
+                  </button>
+                </div>
+
+                {/* AJOUT / RETRAIT DE POINTS PERSONNALISÉS */}
+                <div className={`flex gap-1 sm:gap-2 ${
+                  compact ? "mt-1 sm:mt-4" : "mt-4"
+                }`}>
+                  <input
+                    type="number"
+                    min="0"
+                    value={customPoints[p.id] ?? "0"}
+                    onChange={e => setCustomPoints(prev => ({
+                      ...prev,
+                      [p.id]: e.target.value
+                    }))}
+                    placeholder="Valeur"
+                    className={`min-w-0 w-full rounded-lg sm:rounded-xl border border-gray-300/50 bg-white/70 text-center font-bold text-gray-800 outline-none focus:ring-2 focus:ring-indigo-400 ${
+                      compact
+                        ? "px-1 py-1.5 sm:px-3 sm:py-2 text-sm sm:text-base"
+                        : "px-3 py-2"
+                    }`}
+                    aria-label={`Nombre de points à modifier pour ${p.player_name}`}
+                  />
+
+                  <button
+                    onClick={() => {
+                      const value = Number(customPoints[p.id] ?? 0);
+                      if (Number.isFinite(value) && value > 0) {
+                        changeScore(p.id, value);
+                        setCustomPoints(prev => ({ ...prev, [p.id]: "0" }));
+                      }
+                    }}
+                    disabled={
+                      !Number.isFinite(Number(customPoints[p.id] ?? 0)) ||
+                      Number(customPoints[p.id] ?? 0) <= 0
+                    }
+                    className={`rounded-lg sm:rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold disabled:opacity-40 ${
+                      compact
+                        ? "px-2 sm:px-3 py-1.5 sm:py-2 text-sm sm:text-base"
+                        : "flex-1 px-3 py-2 text-sm"
+                    }`}
+                    aria-label={`Ajouter des points à ${p.player_name}`}
+                  >
+                    +
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      const value = Number(customPoints[p.id] ?? 0);
+                      if (Number.isFinite(value) && value > 0) {
+                        changeScore(p.id, -value);
+                        setCustomPoints(prev => ({ ...prev, [p.id]: "0" }));
+                      }
+                    }}
+                    disabled={
+                      !Number.isFinite(Number(customPoints[p.id] ?? 0)) ||
+                      Number(customPoints[p.id] ?? 0) <= 0
+                    }
+                    className={`rounded-lg sm:rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold disabled:opacity-40 ${
+                      compact
+                        ? "px-2 sm:px-3 py-1.5 sm:py-2 text-sm sm:text-base"
+                        : "flex-1 px-3 py-2 text-sm"
+                    }`}
+                    aria-label={`Retirer des points à ${p.player_name}`}
+                  >
+                    −
                   </button>
                 </div>
               </div>
-
-              <div className="flex items-center justify-center gap-3 my-5">
-                <button
-                  onClick={() => changeScore(p.id, -1)}
-                  className="w-14 h-14 rounded-2xl bg-white/80 hover:bg-white text-gray-800 flex items-center justify-center shadow-sm active:scale-95"
-                >
-                  <Minus size={24}/>
-                </button>
-
-                <input
-                  type="number"
-                  value={p.score}
-                  onChange={e => editScore(p.id, e.target.value)}
-                  onBlur={() => validateScore(p.id)}
-                  onKeyDown={e => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      e.currentTarget.blur();
-                    }
-                  }}
-                  className="w-36 text-center text-5xl font-black tabular-nums text-gray-900 border-0 border-b-2 border-gray-400/40 focus:border-indigo-500 focus:outline-none bg-transparent py-2"
-                  aria-label={`Score de ${p.player_name}`}
-                />
-
-                <button
-                  onClick={() => changeScore(p.id, 1)}
-                  className="w-14 h-14 rounded-2xl bg-indigo-700 hover:bg-indigo-800 text-white flex items-center justify-center shadow-sm active:scale-95"
-                >
-                  <Plus size={24}/>
-                </button>
-              </div>
-
-              <div className="mt-4 flex gap-2">
-                <input
-                  type="number"
-                  min="0"
-                  value={customPoints[p.id] ?? "0"}
-                  onChange={e => setCustomPoints(prev => ({
-                    ...prev,
-                    [p.id]: e.target.value
-                  }))}
-                  placeholder="Valeur"
-                  className="min-w-0 w-full rounded-xl border border-gray-300/50 bg-white/70 px-3 py-2 text-center font-bold text-gray-800 outline-none focus:ring-2 focus:ring-indigo-400"
-                />
-
-                <button
-                  onClick={() => {
-                    const value = Number(customPoints[p.id] ?? 0);
-                    if (Number.isFinite(value) && value > 0) {
-                      changeScore(p.id, value);
-                      setCustomPoints(prev => ({ ...prev, [p.id]: "0" }));
-                    }
-                  }}
-                  disabled={
-                    !Number.isFinite(Number(customPoints[p.id] ?? 0)) ||
-                    Number(customPoints[p.id] ?? 0) <= 0
-                  }
-                  className="flex-1 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-2 font-bold text-sm disabled:opacity-40"
-                >
-                  + 
-                </button>
-
-                <button
-                  onClick={() => {
-                    const value = Number(customPoints[p.id] ?? 0);
-                    if (Number.isFinite(value) && value > 0) {
-                      changeScore(p.id, -value);
-                      setCustomPoints(prev => ({ ...prev, [p.id]: "0" }));
-                    }
-                  }}
-                  disabled={
-                    !Number.isFinite(Number(customPoints[p.id] ?? 0)) ||
-                    Number(customPoints[p.id] ?? 0) <= 0
-                  }
-                  className="flex-1 rounded-xl bg-red-600 hover:bg-red-700 text-white px-3 py-2 font-bold text-sm disabled:opacity-40"
-                >
-                  − 
-                </button>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
+
       </div>
     );
   }
