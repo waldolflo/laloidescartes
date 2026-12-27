@@ -1185,7 +1185,7 @@ export default function CompteurPoints({ user, authUser }) {
                         </span>
                       )}
 
-                      <span>{`Joueur ${index + 1}`}</span>
+                      <span>{`J${index + 1}`}</span>
                     </div>
 
                     <h3 className={`font-black text-gray-900 truncate ${
