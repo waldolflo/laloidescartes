@@ -1174,18 +1174,18 @@ export default function CompteurPoints({ user, authUser }) {
                       {p.is_first_player && (
                         <span className="inline-flex items-center gap-1 mt-1 mb-1 rounded-full bg-green-400 text-amber-950 px-2 py-1 text-[10px] font-black uppercase tracking-wide">
                           <Dices size={12} />
-                          1er joueur
+                          
                         </span>
                       )}
 
                       {p.is_winner && (
                         <span className="inline-flex items-center gap-1 mt-1 rounded-full bg-yellow-400 text-yellow-950 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide">
                           <Crown size={12} />
-                          Vainqueur désigné
+                          
                         </span>
                       )}
 
-                      {!p.is_winner && `Joueur ${index + 1}`}
+                      <span>{`Joueur ${index + 1}`}</span>
                     </div>
 
                     <h3 className={`font-black text-gray-900 truncate ${
