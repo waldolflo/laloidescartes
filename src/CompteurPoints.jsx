@@ -1,0 +1,593 @@
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { supabase } from "./supabaseClient";
+import {
+  ArrowLeft, Archive, CalendarDays, Check, ChevronDown, Clock3,
+  Dices, Loader2, MapPin, Minus, Plus, RotateCcw, Search,
+  Trophy, UserPlus, Users, X
+} from "lucide-react";
+
+const LIEU_DEFAUT = "La loi des cartes";
+
+const dateLocale = (date) => date
+  ? new Date(`${date}T12:00:00`).toLocaleDateString("fr-FR", {
+      weekday: "long", day: "numeric", month: "long", year: "numeric"
+    })
+  : "";
+
+const nowDate = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+const nowTime = () => {
+  const d = new Date();
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+};
+
+export default function CompteurPoints({ user, authUser }) {
+  const currentUser = user || authUser;
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const compteurId = searchParams.get("id");
+
+  const [compteurs, setCompteurs] = useState([]);
+  const [compteur, setCompteur] = useState(null);
+  const [joueurs, setJoueurs] = useState([]);
+  const [participants, setParticipants] = useState([]);
+  const [jeux, setJeux] = useState([]);
+  const [lieux, setLieux] = useState([LIEU_DEFAUT]);
+  const [archivesDisponibles, setArchivesDisponibles] = useState([]);
+  const [showCreation, setShowCreation] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [showArchiveConfirm, setShowArchiveConfirm] = useState(false);
+  const [archiveDate, setArchiveDate] = useState(nowDate());
+  const [archiveTime, setArchiveTime] = useState(nowTime());
+  const [error, setError] = useState("");
+
+  const [archiveSearch, setArchiveSearch] = useState("");
+  const [selectedArchive, setSelectedArchive] = useState(null);
+  const [gameSearch, setGameSearch] = useState("");
+  const [selectedGame, setSelectedGame] = useState(null);
+  const [gameDropdownOpen, setGameDropdownOpen] = useState(false);
+  const [selectedLieu, setSelectedLieu] = useState(LIEU_DEFAUT);
+  const [customLieu, setCustomLieu] = useState("");
+  const [datePartie, setDatePartie] = useState(nowDate());
+  const [heurePartie, setHeurePartie] = useState(nowTime());
+  const [participantSearch, setParticipantSearch] = useState("");
+  const [newPlayerName, setNewPlayerName] = useState("");
+
+  const fetchCompteurs = useCallback(async () => {
+    if (!currentUser?.id) return;
+    const { data, error: fetchError } = await supabase
+      .from("compteurs_points")
+      .select("id, game_name, lieu, date_partie, heure_partie, created_at, partie_id")
+      .eq("user_id", currentUser.id)
+      .eq("status", "active")
+      .order("updated_at", { ascending: false });
+    if (fetchError) throw fetchError;
+    setCompteurs(data || []);
+  }, [currentUser?.id]);
+
+  const loadSetupData = useCallback(async () => {
+    const [gamesResult, placesResult, partiesResult, usersResult, playersResult] = await Promise.all([
+      supabase.from("jeux").select("id, nom, max_joueurs, couverture_url").order("nom"),
+      supabase.from("parties").select("lieu"),
+      supabase.from("parties").select("id, jeu_id, date_partie, heure_partie, lieu, nom, jeux(id, nom, max_joueurs, couverture_url)").lte("date_partie", nowDate()).order("date_partie", { ascending: false }),
+      supabase.from("profils").select("id, nom").order("nom"),
+      supabase.from("joueurs").select("id, nom, actif").eq("actif", true).order("nom")
+    ]);
+    if (gamesResult.error) throw gamesResult.error;
+    if (placesResult.error) throw placesResult.error;
+    if (partiesResult.error) throw partiesResult.error;
+    if (usersResult.error) throw usersResult.error;
+    if (playersResult.error) throw playersResult.error;
+
+    const uniquePlaces = [...new Set([LIEU_DEFAUT, ...(placesResult.data || []).map(p => p.lieu).filter(Boolean)])];
+    setJeux(gamesResult.data || []);
+    setLieux(uniquePlaces);
+    setJoueurs([
+      ...(usersResult.data || []).map(p => ({ type: "user", id: p.id, nom: p.nom || "Utilisateur" })),
+      ...(playersResult.data || []).map(p => ({ type: "player", id: p.id, nom: p.nom }))
+    ]);
+
+    const partyIds = (partiesResult.data || []).map(p => p.id);
+    let inscriptions = [];
+    if (partyIds.length) {
+      const { data, error: inscriptionsError } = await supabase
+        .from("inscriptions")
+        .select("id, partie_id, utilisateur_id, joueur_id, rank, score, profils(id, nom), joueurs(id, nom)")
+        .in("partie_id", partyIds);
+      if (inscriptionsError) throw inscriptionsError;
+      inscriptions = data || [];
+    }
+    const partiesSansScores = (partiesResult.data || []).filter(p => {
+      const rows = inscriptions.filter(i => i.partie_id === p.id);
+      return !rows.some(i => i.score !== null && i.score !== undefined || i.rank !== null && i.rank !== undefined);
+    }).map(p => ({
+      ...p,
+      participants: inscriptions.filter(i => i.partie_id === p.id)
+    }));
+    setArchivesDisponibles(partiesSansScores);
+  }, []);
+
+  const loadCompteur = useCallback(async (id) => {
+    if (!id) return;
+    setLoading(true);
+    setError("");
+    try {
+      const { data, error: counterError } = await supabase
+        .from("compteurs_points")
+        .select("*, compteurs_points_joueurs(*)")
+        .eq("id", id)
+        .single();
+      if (counterError) throw counterError;
+      if (data.user_id !== currentUser?.id) throw new Error("Ce compteur ne vous appartient pas.");
+      setCompteur(data);
+      setParticipants((data.compteurs_points_joueurs || []).sort((a, b) => a.sort_order - b.sort_order));
+      setShowCreation(false);
+    } catch (e) {
+      console.error(e);
+      setError(e.message || "Impossible de charger ce compteur.");
+      setCompteur(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [currentUser?.id]);
+
+  useEffect(() => {
+    if (!currentUser?.id) return;
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      try {
+        await Promise.all([fetchCompteurs(), loadSetupData()]);
+        if (!cancelled && compteurId) await loadCompteur(compteurId);
+        else if (!cancelled) {
+          setCompteur(null);
+          setParticipants([]);
+        }
+      } catch (e) {
+        console.error(e);
+        if (!cancelled) setError(e.message || "Erreur lors du chargement.");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [currentUser?.id, compteurId, fetchCompteurs, loadSetupData, loadCompteur]);
+
+  const jeuxFiltres = useMemo(() => {
+    const q = gameSearch.trim().toLocaleLowerCase("fr");
+    if (!q) return jeux.slice(0, 8);
+    return jeux.filter(j => j.nom?.toLocaleLowerCase("fr").includes(q)).slice(0, 8);
+  }, [jeux, gameSearch]);
+
+  const archivesFiltrees = useMemo(() => {
+    const q = archiveSearch.trim().toLocaleLowerCase("fr");
+    return archivesDisponibles.filter(p => {
+      const text = `${p.jeux?.nom || p.nom || ""} ${p.lieu || ""} ${p.date_partie || ""}`.toLocaleLowerCase("fr");
+      return !q || text.includes(q);
+    }).slice(0, 12);
+  }, [archivesDisponibles, archiveSearch]);
+
+  const participantsFiltres = useMemo(() => {
+    const q = participantSearch.trim().toLocaleLowerCase("fr");
+    return joueurs.filter(j => !participants.some(p => p.participant_type === j.type && String(p.participant_id) === String(j.id)) && (!q || j.nom.toLocaleLowerCase("fr").includes(q))).slice(0, 12);
+  }, [joueurs, participants, participantSearch]);
+
+  const resetCreation = () => {
+    setSelectedArchive(null);
+    setArchiveSearch("");
+    setSelectedGame(null);
+    setGameSearch("");
+    setSelectedLieu(LIEU_DEFAUT);
+    setCustomLieu("");
+    setDatePartie(nowDate());
+    setHeurePartie(nowTime());
+    setParticipants([]);
+    setError("");
+  };
+
+  const selectArchivedParty = (party) => {
+    setSelectedArchive(party);
+    setSelectedGame(party.jeux || null);
+    setGameSearch(party.jeux?.nom || party.nom || "");
+    setSelectedLieu(party.lieu || LIEU_DEFAUT);
+    setCustomLieu("");
+    setDatePartie(party.date_partie || nowDate());
+    setHeurePartie((party.heure_partie || nowTime()).slice(0, 5));
+    const mapped = (party.participants || []).map((i, index) => ({
+      id: null,
+      inscription_id: i.id,
+      participant_type: i.utilisateur_id ? "user" : "player",
+      participant_id: i.utilisateur_id || i.joueur_id,
+      player_name: i.profils?.nom || i.joueurs?.nom || "Joueur",
+      score: 0,
+      sort_order: index
+    }));
+    setParticipants(mapped);
+  };
+
+  const addParticipant = (player) => {
+    setParticipants(prev => [...prev, {
+      id: null,
+      inscription_id: null,
+      participant_type: player.type,
+      participant_id: player.id,
+      player_name: player.nom,
+      score: 0,
+      sort_order: prev.length
+    }]);
+    setParticipantSearch("");
+  };
+
+  const createGuest = () => {
+    const name = newPlayerName.trim();
+    if (!name) return;
+    if (participants.some(p => p.player_name.toLocaleLowerCase("fr") === name.toLocaleLowerCase("fr"))) {
+      setError("Ce joueur est déjà dans la liste.");
+      return;
+    }
+    setParticipants(prev => [...prev, {
+      id: null,
+      inscription_id: null,
+      participant_type: "new",
+      participant_id: null,
+      player_name: name,
+      score: 0,
+      sort_order: prev.length
+    }]);
+    setNewPlayerName("");
+    setError("");
+  };
+
+  const saveNewCounter = async () => {
+    setError("");
+    if (!selectedArchive && !selectedGame) return setError("Sélectionnez une partie archivée ou un jeu.");
+    if (!participants.length) return setError("Ajoutez au moins un joueur.");
+    if (!currentUser?.id) return setError("Vous devez être connecté.");
+    const place = selectedLieu === "__autre__" ? customLieu.trim() : selectedLieu;
+    if (!place) return setError("Choisissez ou indiquez un lieu.");
+    setSaving(true);
+    try {
+      const game = selectedArchive?.jeux || selectedGame;
+      const payload = {
+        user_id: currentUser.id,
+        partie_id: selectedArchive?.id || null,
+        jeu_id: game?.id || null,
+        game_name: game?.nom || gameSearch.trim(),
+        lieu: place,
+        date_partie: datePartie,
+        heure_partie: heurePartie,
+        status: "active"
+      };
+      const { data: created, error: createError } = await supabase
+        .from("compteurs_points").insert(payload).select("id").single();
+      if (createError) throw createError;
+      const rows = participants.map((p, index) => ({
+        counter_id: created.id,
+        inscription_id: p.inscription_id || null,
+        participant_type: p.participant_type,
+        participant_id: p.participant_id === null ? null : String(p.participant_id),
+        player_name: p.player_name,
+        score: Number(p.score) || 0,
+        sort_order: index
+      }));
+      const { error: playersError } = await supabase.from("compteurs_points_joueurs").insert(rows);
+      if (playersError) throw playersError;
+      await fetchCompteurs();
+      setShowCreation(false);
+      navigate(`/compteur-points?id=${created.id}`);
+    } catch (e) {
+      console.error(e);
+      setError(e.message || "Impossible de créer le compteur.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const persistScores = async (next) => {
+    setParticipants(next);
+    if (!compteur?.id) return;
+    const updates = next.map(p => ({
+      id: p.id,
+      counter_id: compteur.id,
+      inscription_id: p.inscription_id || null,
+      participant_type: p.participant_type,
+      participant_id: p.participant_id === null ? null : String(p.participant_id),
+      player_name: p.player_name,
+      score: Number(p.score) || 0,
+      sort_order: p.sort_order
+    }));
+    const { error: updateError } = await supabase.from("compteurs_points_joueurs").upsert(updates);
+    if (updateError) {
+      console.error(updateError);
+      setError("La modification n'a pas pu être sauvegardée. Vérifiez votre connexion.");
+    } else {
+      setError("");
+      await supabase.from("compteurs_points").update({ updated_at: new Date().toISOString() }).eq("id", compteur.id);
+    }
+  };
+
+  const changeScore = (playerId, delta) => {
+    const next = participants.map(p => p.id === playerId ? { ...p, score: (Number(p.score) || 0) + delta } : p);
+    persistScores(next);
+  };
+
+  const editScore = (playerId, value) => {
+    const next = participants.map(p => p.id === playerId ? { ...p, score: value === "" ? 0 : Number(value) } : p);
+    persistScores(next);
+  };
+
+  const resetScore = (playerId) => {
+    const next = participants.map(p => p.id === playerId ? { ...p, score: 0 } : p);
+    persistScores(next);
+  };
+
+  const removePlayer = async (playerId) => {
+    const target = participants.find(p => p.id === playerId);
+    if (!target) return;
+    if (target.id) {
+      const { error: deleteError } = await supabase.from("compteurs_points_joueurs").delete().eq("id", target.id);
+      if (deleteError) return setError(deleteError.message);
+    }
+    setParticipants(prev => prev.filter(p => p.id !== playerId));
+  };
+
+  const addPlayerToExistingCounter = async (player) => {
+    if (!compteur?.id) return;
+    const { data, error: insertError } = await supabase.from("compteurs_points_joueurs").insert({
+      counter_id: compteur.id,
+      participant_type: player.type,
+      participant_id: String(player.id),
+      player_name: player.nom,
+      score: 0,
+      sort_order: participants.length
+    }).select("*").single();
+    if (insertError) return setError(insertError.message);
+    setParticipants(prev => [...prev, data]);
+    setParticipantSearch("");
+  };
+
+  const addGuestToExistingCounter = async () => {
+    const name = newPlayerName.trim();
+    if (!name || !compteur?.id) return;
+    const { data, error: insertError } = await supabase.from("compteurs_points_joueurs").insert({
+      counter_id: compteur.id,
+      participant_type: "new",
+      participant_id: null,
+      player_name: name,
+      score: 0,
+      sort_order: participants.length
+    }).select("*").single();
+    if (insertError) return setError(insertError.message);
+    setParticipants(prev => [...prev, data]);
+    setNewPlayerName("");
+  };
+
+  const archiveCounter = async () => {
+    if (!compteur || saving) return;
+    setSaving(true);
+    setError("");
+    try {
+      let partieId = compteur.partie_id;
+      if (!partieId) {
+        const { data: party, error: partyError } = await supabase.from("parties").insert({
+          jeu_id: compteur.jeu_id,
+          date_partie: archiveDate || compteur.date_partie,
+          heure_partie: archiveTime || compteur.heure_partie,
+          lieu: compteur.lieu,
+          nom: `${compteur.game_name} ${dateLocale(compteur.date_partie)}`,
+          utilisateur_id: currentUser.id,
+          max_joueurs: compteur.jeu_id ? (jeux.find(j => String(j.id) === String(compteur.jeu_id))?.max_joueurs || null) : null,
+          description: "Partie créée depuis le compteur de points"
+        }).select("id").single();
+        if (partyError) throw partyError;
+        partieId = party.id;
+      }
+
+      const ordered = [...participants].sort((a, b) => Number(b.score) - Number(a.score));
+      const ranks = new Map();
+      let rank = 0;
+      let previousScore = null;
+      ordered.forEach((p, index) => {
+        if (previousScore === null || Number(p.score) !== previousScore) rank = index + 1;
+        ranks.set(p.id, rank);
+        previousScore = Number(p.score);
+      });
+
+      for (const p of participants) {
+        let inscriptionId = p.inscription_id;
+        if (!inscriptionId) {
+          let rpcName;
+          let args;
+          if (p.participant_type === "user") {
+            rpcName = "ajouter_utilisateur_partie";
+            args = { p_partie_id: partieId, p_utilisateur_id: p.participant_id };
+          } else if (p.participant_type === "player") {
+            rpcName = "ajouter_joueur_existant_partie";
+            args = { p_partie_id: partieId, p_joueur_id: Number(p.participant_id) };
+          } else {
+            rpcName = "ajouter_joueur_partie";
+            args = { p_partie_id: partieId, p_nom: p.player_name };
+          }
+          const { data: newId, error: rpcError } = await supabase.rpc(rpcName, args);
+          if (rpcError) throw rpcError;
+          inscriptionId = newId;
+        }
+        const { error: scoreError } = await supabase.from("inscriptions").update({
+          score: Number(p.score) || 0,
+          rank: ranks.get(p.id) || 1
+        }).eq("id", inscriptionId);
+        if (scoreError) throw scoreError;
+      }
+
+      const { error: closeError } = await supabase.from("compteurs_points").update({ status: "archived", partie_id: partieId, updated_at: new Date().toISOString() }).eq("id", compteur.id);
+      if (closeError) throw closeError;
+      await fetchCompteurs();
+      setCompteur(null);
+      setParticipants([]);
+      navigate("/compteur-points");
+    } catch (e) {
+      console.error(e);
+      setError(e.message || "L'archivage a échoué.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) {
+    return <div className="min-h-[50vh] flex items-center justify-center text-gray-500"><Loader2 className="animate-spin mr-2" /> Chargement du compteur…</div>;
+  }
+
+  if (compteur) {
+    return (
+      <div className="max-w-[1500px] mx-auto py-5">
+        <div className="rounded-[2rem] overflow-hidden bg-gradient-to-br from-purple-950 via-purple-900 to-indigo-950 text-white shadow-xl">
+          <div className="p-5 md:p-7 flex flex-col md:flex-row md:items-center gap-4 justify-between">
+            <div className="min-w-0">
+              <button onClick={() => navigate("/compteur-points")} className="inline-flex items-center gap-2 text-purple-200 hover:text-white text-sm mb-3"><ArrowLeft size={16}/> Tous les compteurs</button>
+              <p className="text-purple-200 text-xs uppercase tracking-widest font-bold">Compteur de points en cours</p>
+              <h1 className="text-3xl md:text-4xl font-black mt-1">{compteur.game_name}</h1>
+              <div className="flex flex-wrap gap-3 mt-3 text-sm text-purple-100">
+                <span className="inline-flex items-center gap-1.5"><MapPin size={15}/>{compteur.lieu}</span>
+                <span className="inline-flex items-center gap-1.5"><CalendarDays size={15}/>{dateLocale(compteur.date_partie)}</span>
+                <span className="inline-flex items-center gap-1.5"><Clock3 size={15}/>{String(compteur.heure_partie || "").slice(0,5)}</span>
+              </div>
+            </div>
+            <button onClick={() => { setArchiveDate(nowDate()); setArchiveTime(nowTime()); setShowArchiveConfirm(true); }} disabled={saving} className="inline-flex items-center justify-center gap-2 rounded-xl bg-white text-indigo-950 px-5 py-3 font-black shadow-lg hover:-translate-y-0.5 transition disabled:opacity-60"><Archive size={18}/>{saving ? "Archivage…" : "Terminer et archiver"}</button>
+          </div>
+        </div>
+
+        {error && <div className="mt-4 rounded-xl bg-red-50 border border-red-200 text-red-700 p-3 text-sm">{error}</div>}
+
+        {showArchiveConfirm && (
+          <div className="fixed inset-0 z-[120] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="w-full max-w-md rounded-3xl bg-white shadow-2xl p-6">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="text-xl font-black text-gray-900">Terminer la partie</h2>
+                <button onClick={() => setShowArchiveConfirm(false)} className="w-9 h-9 rounded-xl bg-gray-100 text-gray-500 flex items-center justify-center"><X size={18}/></button>
+              </div>
+              <p className="text-sm text-gray-500 mt-2">Les scores seront enregistrés dans les archives. Pour une nouvelle partie, choisissez sa date et son heure ; elles sont préremplies avec le moment présent.</p>
+              {!compteur.partie_id && <div className="grid grid-cols-2 gap-3 mt-5">
+                <label className="text-sm font-bold text-gray-700">Date<input type="date" value={archiveDate} onChange={e => setArchiveDate(e.target.value)} className="mt-1 w-full rounded-xl border border-gray-200 px-3 py-3 font-normal"/></label>
+                <label className="text-sm font-bold text-gray-700">Heure<input type="time" value={archiveTime} onChange={e => setArchiveTime(e.target.value)} className="mt-1 w-full rounded-xl border border-gray-200 px-3 py-3 font-normal"/></label>
+              </div>}
+              <div className="flex flex-col-reverse sm:flex-row gap-2 mt-6">
+                <button onClick={() => setShowArchiveConfirm(false)} className="flex-1 rounded-xl border border-gray-200 px-4 py-3 font-bold text-gray-600">Continuer la partie</button>
+                <button onClick={() => { setShowArchiveConfirm(false); archiveCounter(); }} disabled={saving || (!compteur.partie_id && (!archiveDate || !archiveTime))} className="flex-1 rounded-xl bg-indigo-700 text-white px-4 py-3 font-black disabled:opacity-50">Confirmer l'archivage</button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className="mt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div><h2 className="text-xl font-black text-gray-900">Joueurs</h2><p className="text-sm text-gray-500">Touchez les boutons pour ajuster les scores, ou modifiez directement le nombre.</p></div>
+          <span className="rounded-full bg-purple-100 text-purple-800 px-3 py-1.5 text-sm font-bold">{participants.length} participant{participants.length > 1 ? "s" : ""}</span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 mt-4">
+          {participants.map((p, index) => (
+            <div key={p.id} className="relative bg-white border border-gray-200 rounded-3xl shadow-sm p-5 flex flex-col">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0"><div className="text-xs uppercase tracking-widest text-gray-400 font-bold">Joueur {index + 1}</div><h3 className="text-xl font-black text-gray-900 truncate mt-1">{p.player_name}</h3></div>
+                <button onClick={() => removePlayer(p.id)} className="w-9 h-9 rounded-xl text-gray-400 hover:text-red-600 hover:bg-red-50 flex items-center justify-center" title="Retirer ce joueur"><X size={18}/></button>
+              </div>
+              <div className="flex items-center justify-center gap-3 my-5">
+                <button onClick={() => changeScore(p.id, -1)} className="w-14 h-14 rounded-2xl bg-gray-100 hover:bg-gray-200 text-gray-800 flex items-center justify-center active:scale-95"><Minus size={24}/></button>
+                <input type="number" value={p.score} onChange={e => editScore(p.id, e.target.value)} className="w-36 text-center text-5xl font-black tabular-nums text-indigo-950 border-0 border-b-2 border-indigo-100 focus:border-indigo-500 focus:outline-none bg-transparent py-2" aria-label={`Score de ${p.player_name}`}/>
+                <button onClick={() => changeScore(p.id, 1)} className="w-14 h-14 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white flex items-center justify-center active:scale-95"><Plus size={24}/></button>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {[-5, 5, 10].map(v => <button key={v} onClick={() => changeScore(p.id, v)} className={`rounded-xl py-2 text-sm font-bold transition ${v < 0 ? "bg-red-50 text-red-600 hover:bg-red-100" : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"}`}>{v > 0 ? `+${v}` : v}</button>)}
+              </div>
+              <button onClick={() => resetScore(p.id)} className="mt-3 inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-gray-400 hover:text-gray-700"><RotateCcw size={13}/> Remettre à zéro</button>
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-6 grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="rounded-2xl bg-white border border-gray-200 p-4">
+            <div className="flex items-center gap-2 font-black text-gray-900 mb-3"><UserPlus size={18}/> Ajouter un joueur existant</div>
+            <input value={participantSearch} onChange={e => setParticipantSearch(e.target.value)} placeholder="Rechercher un utilisateur ou joueur…" className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-3 outline-none focus:ring-2 focus:ring-purple-500" />
+            <div className="mt-2 max-h-48 overflow-y-auto divide-y divide-gray-100">
+              {participantsFiltres.map(p => <button key={`${p.type}-${p.id}`} onClick={() => addPlayerToExistingCounter(p)} className="w-full flex items-center justify-between py-2.5 px-2 text-left hover:bg-purple-50 rounded-lg"><span className="font-semibold text-gray-800">{p.nom}</span><Plus size={17} className="text-purple-600"/></button>)}
+              {participantsFiltres.length === 0 && <p className="text-sm text-gray-400 py-3">Aucun joueur disponible.</p>}
+            </div>
+          </div>
+          <div className="rounded-2xl bg-white border border-gray-200 p-4">
+            <div className="flex items-center gap-2 font-black text-gray-900 mb-3"><Users size={18}/> Créer un joueur sans compte</div>
+            <div className="flex gap-2"><input value={newPlayerName} onChange={e => setNewPlayerName(e.target.value)} onKeyDown={e => e.key === "Enter" && addGuestToExistingCounter()} placeholder="Nom du joueur" className="min-w-0 flex-1 rounded-xl border border-gray-200 px-3 py-3 outline-none focus:ring-2 focus:ring-purple-500"/><button onClick={addGuestToExistingCounter} disabled={!newPlayerName.trim()} className="rounded-xl bg-purple-700 text-white px-4 font-bold disabled:opacity-40"><Plus size={18}/></button></div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-[1400px] mx-auto py-5">
+      <div className="rounded-[2rem] overflow-hidden bg-gradient-to-br from-purple-950 via-purple-900 to-indigo-950 text-white shadow-xl">
+        <div className="p-6 md:p-9 flex flex-col md:flex-row md:items-center justify-between gap-5">
+          <div><div className="inline-flex items-center gap-2 text-purple-200 text-xs font-bold tracking-widest uppercase"><Trophy size={15}/> Outils de jeu</div><h1 className="text-3xl md:text-4xl font-black mt-2">Compteur de points</h1><p className="text-purple-100 mt-2">Suivez les scores de vos joueurs en direct.</p></div>
+          <button onClick={() => { resetCreation(); setShowCreation(true); }} className="inline-flex items-center justify-center gap-2 rounded-xl bg-white text-indigo-950 px-5 py-3 font-black shadow-lg hover:-translate-y-0.5 transition"><Plus size={19}/> Créer un compteur de points</button>
+        </div>
+      </div>
+
+      {error && <div className="mt-4 rounded-xl bg-red-50 border border-red-200 text-red-700 p-3 text-sm">{error}</div>}
+
+      {showCreation ? (
+        <div className="mt-6 bg-white rounded-3xl border border-gray-200 shadow-sm p-5 md:p-7">
+          <div className="flex items-center justify-between gap-3 mb-5"><div><h2 className="text-2xl font-black text-gray-900">Nouveau compteur</h2><p className="text-sm text-gray-500 mt-1">Reprenez une partie passée sans scores ou démarrez avec un jeu.</p></div><button onClick={() => setShowCreation(false)} className="w-10 h-10 rounded-xl bg-gray-100 text-gray-500 hover:bg-gray-200 flex items-center justify-center"><X size={19}/></button></div>
+
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
+            <section className="rounded-2xl border border-purple-100 bg-purple-50/50 p-4">
+              <div className="font-black text-gray-900 flex items-center gap-2 mb-3"><Archive size={18} className="text-purple-700"/> Reprendre une partie archivée</div>
+              <input value={archiveSearch} onChange={e => setArchiveSearch(e.target.value)} placeholder="Rechercher une partie ou un jeu…" className="w-full rounded-xl border border-gray-200 bg-white px-3 py-3 outline-none focus:ring-2 focus:ring-purple-500" />
+              <div className="mt-2 max-h-56 overflow-y-auto space-y-1">
+                {archivesFiltrees.map(p => <button key={p.id} onClick={() => selectArchivedParty(p)} className={`w-full rounded-xl p-3 text-left border transition ${selectedArchive?.id === p.id ? "bg-purple-100 border-purple-300" : "bg-white border-transparent hover:border-purple-200"}`}><div className="font-bold text-gray-900">{p.jeux?.nom || p.nom || "Partie"}</div><div className="text-xs text-gray-500 mt-1">{dateLocale(p.date_partie)} · {p.lieu || "Lieu non renseigné"}</div></button>)}
+                {archivesFiltrees.length === 0 && <p className="text-sm text-gray-500 py-3">Aucune partie archivée sans scores trouvée.</p>}
+              </div>
+              {selectedArchive && <button onClick={() => { setSelectedArchive(null); setSelectedGame(null); setGameSearch(""); setParticipants([]); }} className="mt-2 text-sm font-semibold text-purple-700 hover:underline">Annuler la sélection de cette partie</button>}
+            </section>
+
+            <section className="rounded-2xl border border-gray-200 p-4">
+              <div className="font-black text-gray-900 flex items-center gap-2 mb-3"><Dices size={18} className="text-indigo-700"/> Ou choisir directement un jeu</div>
+              <div className="relative">
+                <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"/><input value={gameSearch} onFocus={() => setGameDropdownOpen(true)} onChange={e => { setGameSearch(e.target.value); setSelectedGame(null); setSelectedArchive(null); setGameDropdownOpen(true); }} placeholder="Tapez le nom du jeu…" className="w-full rounded-xl border border-gray-200 bg-gray-50 pl-10 pr-3 py-3 outline-none focus:ring-2 focus:ring-indigo-500" />
+                {gameDropdownOpen && !selectedArchive && <div className="absolute z-20 top-full left-0 right-0 mt-1 bg-white border border-gray-200 rounded-xl shadow-xl max-h-56 overflow-y-auto">{jeuxFiltres.map(g => <button key={g.id} onClick={() => { setSelectedGame(g); setGameSearch(g.nom); setGameDropdownOpen(false); }} className="w-full text-left px-3 py-2.5 hover:bg-indigo-50 font-semibold text-gray-800">{g.nom}</button>)}{jeuxFiltres.length === 0 && <p className="p-3 text-sm text-gray-400">Aucun jeu correspondant.</p>}</div>}
+              </div>
+              {selectedGame && <div className="mt-3 flex items-center gap-3 rounded-xl bg-indigo-50 p-3">{selectedGame.couverture_url && <img src={selectedGame.couverture_url} alt="" className="w-12 h-12 object-contain"/>}<div className="font-bold text-indigo-950">{selectedGame.nom}</div><Check size={18} className="ml-auto text-green-600"/></div>}
+            </section>
+          </div>
+
+          {(selectedArchive || selectedGame) && <>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-5">
+              <label className="text-sm font-bold text-gray-700">Lieu<select value={selectedLieu} onChange={e => setSelectedLieu(e.target.value)} className="mt-1 w-full rounded-xl border border-gray-200 bg-white px-3 py-3 font-normal"><option value={LIEU_DEFAUT}>{LIEU_DEFAUT}</option>{lieux.filter(l => l !== LIEU_DEFAUT).map(l => <option key={l} value={l}>{l}</option>)}<option value="__autre__">Autre lieu…</option></select></label>
+              {selectedLieu === "__autre__" && <label className="text-sm font-bold text-gray-700">Préciser le lieu<input value={customLieu} onChange={e => setCustomLieu(e.target.value)} placeholder="Nom du lieu" className="mt-1 w-full rounded-xl border border-gray-200 px-3 py-3 font-normal"/></label>}
+              <label className="text-sm font-bold text-gray-700">Date de la partie<input type="date" value={datePartie} onChange={e => setDatePartie(e.target.value)} className="mt-1 w-full rounded-xl border border-gray-200 px-3 py-3 font-normal"/></label>
+              <label className="text-sm font-bold text-gray-700">Heure de la partie<input type="time" value={heurePartie} onChange={e => setHeurePartie(e.target.value)} className="mt-1 w-full rounded-xl border border-gray-200 px-3 py-3 font-normal"/></label>
+            </div>
+
+            <div className="mt-6 border-t border-gray-100 pt-5">
+              <div className="flex items-center justify-between gap-3"><div><h3 className="text-lg font-black text-gray-900">Participants</h3><p className="text-sm text-gray-500">{participants.length} joueur{participants.length > 1 ? "s" : ""} sélectionné{participants.length > 1 ? "s" : ""}</p></div></div>
+              {participants.length > 0 && <div className="flex flex-wrap gap-2 mt-3">{participants.map((p, i) => <span key={`${p.participant_type}-${p.participant_id || p.player_name}-${i}`} className="inline-flex items-center gap-2 rounded-full bg-indigo-50 text-indigo-900 px-3 py-2 text-sm font-semibold">{p.player_name}<button onClick={() => setParticipants(prev => prev.filter((_, idx) => idx !== i))} className="text-indigo-400 hover:text-red-600"><X size={14}/></button></span>)}</div>}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
+                <div><input value={participantSearch} onChange={e => setParticipantSearch(e.target.value)} placeholder="Rechercher un utilisateur ou joueur existant…" className="w-full rounded-xl border border-gray-200 px-3 py-3 outline-none focus:ring-2 focus:ring-purple-500"/><div className="mt-1 max-h-44 overflow-y-auto">{participantsFiltres.map(p => <button key={`${p.type}-${p.id}`} onClick={() => addParticipant(p)} className="w-full flex justify-between px-3 py-2 text-left rounded-lg hover:bg-purple-50"><span className="text-sm font-semibold text-gray-800">{p.nom}</span><Plus size={16} className="text-purple-600"/></button>)}</div></div>
+                <div><div className="flex gap-2"><input value={newPlayerName} onChange={e => setNewPlayerName(e.target.value)} onKeyDown={e => e.key === "Enter" && createGuest()} placeholder="Nom d'un nouveau joueur sans compte" className="min-w-0 flex-1 rounded-xl border border-gray-200 px-3 py-3"/><button onClick={createGuest} disabled={!newPlayerName.trim()} className="rounded-xl bg-purple-700 text-white px-4 font-bold disabled:opacity-40"><Plus size={18}/></button></div><p className="text-xs text-gray-400 mt-2">Le joueur sera créé dans la base lors de l'archivage de la partie.</p></div>
+              </div>
+            </div>
+            <div className="mt-6 flex flex-col-reverse sm:flex-row justify-end gap-3"><button onClick={() => setShowCreation(false)} className="rounded-xl border border-gray-200 px-5 py-3 font-bold text-gray-600">Annuler</button><button onClick={saveNewCounter} disabled={saving || !participants.length} className="rounded-xl bg-gradient-to-r from-indigo-700 to-purple-700 text-white px-6 py-3 font-black shadow-lg disabled:opacity-50">{saving ? "Création…" : "Créer le compteur"}</button></div>
+          </>}
+        </div>
+      ) : (
+        <div className="mt-6">
+          <div className="flex items-center justify-between gap-3 mb-3"><h2 className="text-xl font-black text-gray-900">Compteurs en cours</h2><span className="text-sm text-gray-500">{compteurs.length} actif{compteurs.length > 1 ? "s" : ""}</span></div>
+          {compteurs.length === 0 ? <div className="rounded-3xl border border-dashed border-gray-300 bg-white p-10 text-center"><div className="w-14 h-14 rounded-2xl bg-purple-100 text-purple-700 flex items-center justify-center mx-auto"><Trophy size={26}/></div><h3 className="mt-4 text-lg font-black text-gray-900">Aucun compteur en cours</h3><p className="text-sm text-gray-500 mt-1">Créez un compteur pour commencer à suivre les scores.</p><button onClick={() => { resetCreation(); setShowCreation(true); }} className="mt-4 rounded-xl bg-purple-700 text-white px-5 py-3 font-bold">Créer un compteur de points</button></div> : <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">{compteurs.map(c => <button key={c.id} onClick={() => navigate(`/compteur-points?id=${c.id}`)} className="text-left bg-white rounded-2xl border border-gray-200 p-5 shadow-sm hover:shadow-lg hover:border-purple-300 transition"><div className="flex items-center justify-between"><span className="text-xs uppercase tracking-widest text-purple-600 font-black">En cours</span><ChevronDown size={18} className="-rotate-90 text-gray-400"/></div><h3 className="text-xl font-black text-gray-900 mt-3">{c.game_name}</h3><div className="text-sm text-gray-500 mt-2 space-y-1"><div className="flex items-center gap-2"><MapPin size={14}/>{c.lieu}</div><div className="flex items-center gap-2"><CalendarDays size={14}/>{dateLocale(c.date_partie)}</div></div></button>)}</div>}
+        </div>
+      )}
+      <div className="mt-6"><Link to="/outils" className="inline-flex items-center gap-2 text-sm font-semibold text-gray-500 hover:text-purple-700"><ArrowLeft size={16}/> Retour aux outils</Link></div>
+    </div>
+  );
+}

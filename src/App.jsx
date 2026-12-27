@@ -16,6 +16,7 @@ import Parties from "./Parties";
 import Archives from "./Archives";
 import Inscriptions from "./Inscriptions";
 import Statistiques from "./Statistiques";
+import CompteurPoints from "./CompteurPoints";
 import Profils from "./Profils";
 import AdminUtilisateurs from "./AdminUtilisateurs";
 import AdminEvenements from "./AdminEvenements";
@@ -293,7 +294,12 @@ function Navbar({ currentUser, authUser, onLogout }) {
 
         {tabs.map(({ to, label, icon: Icon }) => {
 
-          const active = location.pathname === to;
+          const active =
+            to === "/outils"
+              ? location.pathname.startsWith("/outils") ||
+                location.pathname === "/statistiques" ||
+                location.pathname === "/compteur-points"
+              : location.pathname === to;
 
           return (
             <Link
@@ -521,7 +527,7 @@ function AnimatedRoutes({
 
               <Route
                 path="/compteur-points"
-                element={<CompteurPointsPlaceholder />}
+                element={<CompteurPoints user={currentUser} authUser={authUser} />}
               />
 
               <Route
