@@ -33,6 +33,9 @@ import {
   CalendarDays,
   Dices,
   User,
+  Wrench,
+  ChevronDown,
+  Calculator,
   LogOut,
 } from "lucide-react";
 
@@ -50,7 +53,7 @@ function Navbar({ currentUser, authUser, onLogout }) {
   const privateTabs = [
     { to: "/catalogue", label: "Ludothèque", icon: Dices },
     { to: "/parties", label: "Parties", icon: CalendarDays },
-    { to: "/statistiques", label: "Statistiques", icon: ChartPie },
+    { to: "/outils", label: "Outils", icon: Wrench },
     { to: "/profils", label: "Profil", icon: User },
   ];
 
@@ -123,7 +126,61 @@ function Navbar({ currentUser, authUser, onLogout }) {
 
                   {tabs.map(({ to, label, icon: Icon }) => {
 
-                    const active = location.pathname === to;
+                    const active =
+                      to === "/outils"
+                        ? location.pathname.startsWith("/outils") ||
+                          location.pathname === "/statistiques" ||
+                          location.pathname === "/compteur-points"
+                        : location.pathname === to;
+
+                    if (to === "/outils") {
+                      return (
+                        <div key={to} className="relative group">
+                          <button
+                            type="button"
+                            className={`relative flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold transition-all ${
+                              active
+                                ? "bg-white text-indigo-900 shadow-lg"
+                                : "text-purple-100 hover:bg-white/10 hover:text-white"
+                            }`}
+                          >
+                            <Icon size={18} />
+                            {label}
+                            <ChevronDown size={15} />
+                            {active && (
+                              <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-8 h-1 bg-purple-400 rounded-full" />
+                            )}
+                          </button>
+
+                          <div className="absolute left-0 top-full pt-2 hidden group-hover:block group-focus-within:block z-50">
+                            <div className="w-56 rounded-xl bg-white p-2 shadow-2xl border border-gray-100">
+                              <Link
+                                to="/statistiques"
+                                className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors ${
+                                  location.pathname === "/statistiques"
+                                    ? "bg-purple-100 text-purple-900"
+                                    : "text-gray-700 hover:bg-gray-100"
+                                }`}
+                              >
+                                <ChartPie size={17} />
+                                Statistiques
+                              </Link>
+                              <Link
+                                to="/compteur-points"
+                                className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors ${
+                                  location.pathname === "/compteur-points"
+                                    ? "bg-purple-100 text-purple-900"
+                                    : "text-gray-700 hover:bg-gray-100"
+                                }`}
+                              >
+                                <Calculator size={17} />
+                                Compteur de points
+                              </Link>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    }
 
                     return (
                       <Link
@@ -135,18 +192,13 @@ function Navbar({ currentUser, authUser, onLogout }) {
                             : "text-purple-100 hover:bg-white/10 hover:text-white"
                         }`}
                       >
-
                         <Icon size={18} />
-
                         {label}
-
                         {active && (
                           <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-8 h-1 bg-purple-400 rounded-full" />
                         )}
-
                       </Link>
                     );
-
                   })}
 
                 </div>
@@ -303,6 +355,74 @@ function Navbar({ currentUser, authUser, onLogout }) {
 }
 
 // ============================================================
+// ACCUEIL DES OUTILS
+// ============================================================
+
+function OutilsAccueil() {
+  const outils = [
+    {
+      to: "/statistiques",
+      label: "Statistiques",
+      description: "Consulter les statistiques et les classements.",
+      icon: ChartPie,
+    },
+    {
+      to: "/compteur-points",
+      label: "Compteur de points",
+      description: "Accéder au compteur de points des parties.",
+      icon: Calculator,
+    },
+  ];
+
+  return (
+    <div className="max-w-6xl mx-auto py-6">
+      <div className="mb-6">
+        <h1 className="text-3xl font-black text-gray-900">Outils</h1>
+        <p className="mt-2 text-gray-600">
+          Retrouvez ici les différents outils de l'application.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        {outils.map(({ to, label, description, icon: Icon }) => (
+          <Link
+            key={to}
+            to={to}
+            className="group rounded-2xl bg-white border border-gray-200 p-5 shadow-sm hover:shadow-lg hover:border-purple-300 transition-all"
+          >
+            <div className="w-12 h-12 rounded-xl bg-purple-100 text-purple-800 flex items-center justify-center mb-4 group-hover:scale-105 transition-transform">
+              <Icon size={24} />
+            </div>
+            <h2 className="text-lg font-bold text-gray-900">{label}</h2>
+            <p className="mt-1 text-sm text-gray-600">{description}</p>
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function CompteurPointsPlaceholder() {
+  return (
+    <div className="max-w-4xl mx-auto py-10">
+      <div className="rounded-2xl bg-white border border-gray-200 p-6 shadow-sm">
+        <h1 className="text-2xl font-black text-gray-900">Compteur de points</h1>
+        <p className="mt-3 text-gray-600">
+          L'emplacement du compteur de points est prêt. Il reste à y intégrer
+          le composant du compteur.
+        </p>
+        <Link
+          to="/outils"
+          className="inline-flex mt-5 items-center rounded-xl bg-purple-800 px-4 py-2.5 text-white font-semibold hover:bg-purple-900"
+        >
+          Retour aux outils
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================
 // ANIMATED ROUTES
 // ============================================================
 
@@ -392,6 +512,16 @@ function AnimatedRoutes({
                     authUser={authUser}
                   />
                 }
+              />
+
+              <Route
+                path="/outils"
+                element={<OutilsAccueil />}
+              />
+
+              <Route
+                path="/compteur-points"
+                element={<CompteurPointsPlaceholder />}
               />
 
               <Route
