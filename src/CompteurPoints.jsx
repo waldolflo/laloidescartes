@@ -583,6 +583,50 @@ export default function CompteurPoints({ user, authUser }) {
     }
   };
 
+  const deleteCounter = async () => {
+    if (!compteur?.id || saving) return;
+
+    const confirmed = window.confirm(
+      `Voulez-vous vraiment supprimer le compteur "${compteur.game_name}" ?\n\nCette action supprimera également les scores enregistrés dans ce compteur. Elle ne supprimera pas la partie éventuellement associée.`
+    );
+
+    if (!confirmed) return;
+
+    setSaving(true);
+    setError("");
+
+    try {
+      // Supprimer d'abord les participants du compteur
+      const { error: playersError } = await supabase
+        .from("compteurs_points_joueurs")
+        .delete()
+        .eq("counter_id", compteur.id);
+
+      if (playersError) throw playersError;
+
+      // Supprimer ensuite le compteur
+      const { error: counterError } = await supabase
+        .from("compteurs_points")
+        .delete()
+        .eq("id", compteur.id);
+
+      if (counterError) throw counterError;
+
+      await fetchCompteurs();
+
+      setCompteur(null);
+      setParticipants([]);
+      setShowParticipantsModal(false);
+
+      navigate("/compteur-points");
+    } catch (e) {
+      console.error(e);
+      setError(e.message || "Impossible de supprimer le compteur.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   if (loading) {
     return <div className="min-h-[50vh] flex items-center justify-center text-gray-500"><Loader2 className="animate-spin mr-2" /> Chargement du compteur…</div>;
   }
@@ -616,15 +660,33 @@ export default function CompteurPoints({ user, authUser }) {
                 </div>
               </div>
             </div>
-            <div className="flex flex-col sm:flex-row gap-2 w-full md:w-auto">
+            <div className="flex flex-row items-center gap-2 w-full md:w-auto">
+
+              {/* Gérer les joueurs */}
               <button
                 onClick={() => setShowParticipantsModal(true)}
-                className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/30 bg-white/10 text-white px-5 py-3 font-bold hover:bg-white/20 transition"
+                disabled={saving}
+                title="Gérer les joueurs"
+                aria-label="Gérer les joueurs"
+                className="flex-1 md:flex-none inline-flex items-center justify-center gap-2 rounded-xl border border-white/30 bg-white/10 text-white px-3 sm:px-5 py-3 font-bold hover:bg-white/20 transition disabled:opacity-50"
               >
-                <Users size={18}/>
-                Gérer les joueurs
+                <Users size={19}/>
+                <span className="hidden sm:inline">Gérer les joueurs</span>
               </button>
 
+              {/* Supprimer le compteur */}
+              <button
+                onClick={deleteCounter}
+                disabled={saving}
+                title="Supprimer le compteur"
+                aria-label="Supprimer le compteur"
+                className="flex-1 md:flex-none inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 hover:bg-red-700 text-white px-3 sm:px-5 py-3 font-bold transition disabled:opacity-50"
+              >
+                <X size={19}/>
+                <span className="hidden sm:inline">Supprimer</span>
+              </button>
+
+              {/* Terminer et archiver */}
               <button
                 onClick={() => {
                   setArchiveDate(nowDate());
@@ -632,11 +694,16 @@ export default function CompteurPoints({ user, authUser }) {
                   setShowArchiveConfirm(true);
                 }}
                 disabled={saving}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-white text-indigo-950 px-5 py-3 font-black shadow-lg hover:-translate-y-0.5 transition disabled:opacity-60"
+                title="Terminer et archiver"
+                aria-label="Terminer et archiver"
+                className="flex-1 md:flex-none inline-flex items-center justify-center gap-2 rounded-xl bg-green-500 hover:bg-green-600 text-indigo-950 px-3 sm:px-5 py-3 font-black shadow-lg hover:-translate-y-0.5 transition disabled:opacity-50"
               >
-                <Archive size={18}/>
-                {saving ? "Archivage…" : "Terminer et archiver"}
+                <Archive size={19}/>
+                <span className="hidden sm:inline">
+                  {saving ? "Archivage…" : "Terminer et archiver"}
+                </span>
               </button>
+
             </div>
           </div>
         </div>
@@ -841,6 +908,17 @@ export default function CompteurPoints({ user, authUser }) {
                 </div>
 
                 <div className="flex items-center gap-1">
+                  {/* Remettre le score à zéro */}
+                  <button
+                    onClick={() => resetScore(p.id)}
+                    className="w-9 h-9 rounded-xl bg-white/70 hover:bg-white text-gray-600 hover:text-indigo-700 flex items-center justify-center shadow-sm"
+                    title="Remettre le score à zéro"
+                    aria-label={`Remettre le score de ${p.player_name} à zéro`}
+                  >
+                    <RotateCcw size={17} />
+                  </button>
+
+                  {/* Changer la couleur */}
                   <label
                     className="w-9 h-9 rounded-xl bg-white/70 hover:bg-white flex items-center justify-center cursor-pointer shadow-sm"
                     title="Choisir la couleur du joueur"
@@ -854,6 +932,7 @@ export default function CompteurPoints({ user, authUser }) {
                     <span className="text-lg">🎨</span>
                   </label>
 
+                  {/* Supprimer le joueur */}
                   <button
                     onClick={() => removePlayer(p.id)}
                     className="w-9 h-9 rounded-xl text-gray-500 hover:text-red-600 hover:bg-white/70 flex items-center justify-center"
@@ -942,14 +1021,6 @@ export default function CompteurPoints({ user, authUser }) {
                   − 
                 </button>
               </div>
-
-              <button
-                onClick={() => resetScore(p.id)}
-                className="mt-3 inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-gray-600 hover:text-gray-900"
-              >
-                <RotateCcw size={13}/>
-                Remettre à zéro
-              </button>
             </div>
           ))}
         </div>
