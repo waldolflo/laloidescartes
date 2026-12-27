@@ -336,11 +336,15 @@ export default function CompteurPoints({ user, authUser }) {
   };
 
   const persistScores = async (players) => {
-    const next = sortPlayersByScore(players);
+    const next = sortPlayersByScore(players).map(p => ({
+      ...p,
+      score: Number.isFinite(Number(p.score)) ? Number(p.score) : 0,
+      card_color: p.card_color || randomPlayerColor(),
+    }));
 
     setParticipants(next);
 
-    if (!compteur?.id) return;
+    if (!compteur?.id || !next.length) return;
 
     const updates = next.map(p => ({
       id: p.id,
@@ -349,9 +353,9 @@ export default function CompteurPoints({ user, authUser }) {
       participant_type: p.participant_type,
       participant_id: p.participant_id === null ? null : String(p.participant_id),
       player_name: p.player_name,
-      score: Number(p.score) || 0,
+      score: p.score,
       sort_order: p.sort_order,
-      card_color: p.card_color || randomPlayerColor(),
+      card_color: p.card_color,
     }));
 
     const { error: updateError } = await supabase
@@ -426,11 +430,21 @@ export default function CompteurPoints({ user, authUser }) {
   const removePlayer = async (playerId) => {
     const target = participants.find(p => p.id === playerId);
     if (!target) return;
+
     if (target.id) {
-      const { error: deleteError } = await supabase.from("compteurs_points_joueurs").delete().eq("id", target.id);
-      if (deleteError) return setError(deleteError.message);
+      const { error: deleteError } = await supabase
+        .from("compteurs_points_joueurs")
+        .delete()
+        .eq("id", target.id);
+
+      if (deleteError) {
+        return setError(deleteError.message);
+      }
     }
-    setParticipants(prev => prev.filter(p => p.id !== playerId));
+
+    const remaining = participants.filter(p => p.id !== playerId);
+
+    await persistScores(remaining);
   };
 
   const addPlayerToExistingCounter = async (player) => {
@@ -445,7 +459,7 @@ export default function CompteurPoints({ user, authUser }) {
       card_color: randomPlayerColor(),
     }).select("*").single();
     if (insertError) return setError(insertError.message);
-    setParticipants(prev => sortPlayersByScore([...prev, data]));
+    await persistScores([...participants, data]);
     setParticipantSearch("");
   };
 
@@ -462,7 +476,7 @@ export default function CompteurPoints({ user, authUser }) {
       card_color: randomPlayerColor(),
     }).select("*").single();
     if (insertError) return setError(insertError.message);
-    setParticipants(prev => sortPlayersByScore([...prev, data]));
+    await persistScores([...participants, data]);
     setNewPlayerName("");
   };
 
@@ -485,6 +499,22 @@ export default function CompteurPoints({ user, authUser }) {
         }).select("id").single();
         if (partyError) throw partyError;
         partieId = party.id;
+        // Associer immédiatement la partie au compteur.
+        // Cela évite de créer une deuxième partie en cas de nouvel essai.
+        const { error: linkError } = await supabase
+          .from("compteurs_points")
+          .update({
+            partie_id: partieId,
+            updated_at: new Date().toISOString()
+          })
+          .eq("id", compteur.id);
+
+        if (linkError) throw linkError;
+
+        setCompteur(prev => ({
+          ...prev,
+          partie_id: partieId
+        }));
       }
 
       const ordered = [...participants].sort((a, b) => Number(b.score) - Number(a.score));
