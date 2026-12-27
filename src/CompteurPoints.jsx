@@ -1151,7 +1151,7 @@ export default function CompteurPoints({ user, authUser }) {
                 key={p.id}
                 className={`relative border shadow-sm flex flex-col transition-all duration-300 ${
                   p.is_first_player
-                    ? "ring-4 ring-amber-400 ring-offset-2 shadow-xl"
+                    ? ""
                     : ""
                 } ${
                   compact
