@@ -360,7 +360,7 @@ export default function CompteurPoints({ user, authUser }) {
     setError("");
   };
 
-  const saveNewCounter = async () => {
+  const saveNewCounter = async (chooseFirstPlayer = false) => {
     setError("");
     if (!selectedArchive && !selectedGame) return setError("Sélectionnez une partie archivée ou un jeu.");
     if (!participants.length) return setError("Ajoutez au moins un joueur.");
@@ -383,6 +383,10 @@ export default function CompteurPoints({ user, authUser }) {
       const { data: created, error: createError } = await supabase
         .from("compteurs_points").insert(payload).select("id").single();
       if (createError) throw createError;
+      const firstPlayerIndex = chooseFirstPlayer
+        ? Math.floor(Math.random() * participants.length)
+        : -1;
+
       const rows = participants.map((p, index) => ({
         counter_id: created.id,
         inscription_id: p.inscription_id || null,
@@ -392,7 +396,8 @@ export default function CompteurPoints({ user, authUser }) {
         score: Number(p.score) || 0,
         sort_order: index,
         card_color: p.card_color || randomPlayerColor(),
-        is_winner: Boolean(p.is_winner)
+        is_winner: Boolean(p.is_winner),
+        is_first_player: index === firstPlayerIndex
       }));
       const { error: playersError } = await supabase.from("compteurs_points_joueurs").insert(rows);
       if (playersError) throw playersError;
@@ -413,6 +418,7 @@ export default function CompteurPoints({ user, authUser }) {
       score: Number.isFinite(Number(p.score)) ? Number(p.score) : 0,
       card_color: p.card_color || randomPlayerColor(),
       is_winner: Boolean(p.is_winner),
+      is_first_player: Boolean(p.is_first_player),
     }));
 
     setParticipants(next);
@@ -1144,6 +1150,10 @@ export default function CompteurPoints({ user, authUser }) {
               <div
                 key={p.id}
                 className={`relative border shadow-sm flex flex-col transition-all duration-300 ${
+                  p.is_first_player
+                    ? "ring-4 ring-amber-400 ring-offset-2 shadow-xl"
+                    : ""
+                } ${
                   compact
                     ? "rounded-2xl sm:rounded-3xl p-2 sm:p-5"
                     : "rounded-3xl p-5"
@@ -1161,6 +1171,11 @@ export default function CompteurPoints({ user, authUser }) {
                     <div className={`uppercase tracking-wider text-gray-500 font-bold ${
                       compact ? "text-[9px] sm:text-xs" : "text-xs tracking-widest"
                     }`}>
+                      {p.is_first_player && (
+                        <span className="inline-flex items-center gap-1 mt-1 mb-1 rounded-full bg-amber-400 text-amber-950 px-2 py-1 text-[10px] font-black uppercase tracking-wide">
+                          🎲 
+                        </span>
+                      )}
                       {p.is_winner ? (
                         <span className="inline-flex items-center gap-1 mt-1 rounded-full bg-yellow-400 text-yellow-950 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide">
                           <Crown size={12} />
@@ -1452,7 +1467,30 @@ export default function CompteurPoints({ user, authUser }) {
                 <div><div className="flex gap-2"><input value={newPlayerName} onChange={e => setNewPlayerName(e.target.value)} onKeyDown={e => e.key === "Enter" && createGuest()} placeholder="Nom d'un nouveau joueur sans compte" className="min-w-0 flex-1 rounded-xl border border-gray-200 px-3 py-3"/><button onClick={createGuest} disabled={!newPlayerName.trim()} className="rounded-xl bg-purple-700 text-white px-4 font-bold disabled:opacity-40"><Plus size={18}/></button></div><p className="text-xs text-gray-400 mt-2">Le joueur sera créé dans la base lors de l'archivage de la partie.</p></div>
               </div>
             </div>
-            <div className="mt-6 flex flex-col-reverse sm:flex-row justify-end gap-3"><button onClick={() => setShowCreation(false)} className="rounded-xl border border-gray-200 px-5 py-3 font-bold text-gray-600">Annuler</button><button onClick={saveNewCounter} disabled={saving || !participants.length} className="rounded-xl bg-gradient-to-r from-indigo-700 to-purple-700 text-white px-6 py-3 font-black shadow-lg disabled:opacity-50">{saving ? "Création…" : "Créer le compteur"}</button></div>
+            <div className="mt-6 flex flex-col-reverse sm:flex-row justify-end gap-3">
+              <button
+                onClick={() => setShowCreation(false)}
+                className="rounded-xl border border-gray-200 px-5 py-3 font-bold text-gray-600"
+              >
+                Annuler
+              </button>
+
+              <button
+                onClick={() => saveNewCounter(false)}
+                disabled={saving || !participants.length}
+                className="rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white px-5 py-3 font-black shadow-lg disabled:opacity-50"
+              >
+                {saving ? "Création…" : "Créer le compteur"}
+              </button>
+
+              <button
+                onClick={() => saveNewCounter(true)}
+                disabled={saving || !participants.length}
+                className="rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white px-5 py-3 font-black shadow-lg disabled:opacity-50"
+              >
+                {saving ? "Création…" : "🎲 Créer et choisir le premier joueur"}
+              </button>
+            </div>
           </>}
         </div>
       ) : (
