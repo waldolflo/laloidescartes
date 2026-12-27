@@ -47,36 +47,22 @@ const getPlayerRanking = (players) => {
     return difference || (a.sort_order ?? 0) - (b.sort_order ?? 0);
   });
 
-  // Deux groupes distincts : vainqueurs puis autres joueurs.
+  // Séparer les vainqueurs désignés des autres joueurs
   const winners = sortGroup(players.filter(p => p.is_winner));
   const others = sortGroup(players.filter(p => !p.is_winner));
 
+  // Les vainqueurs désignés sont toujours affichés en premier
   const ordered = [...winners, ...others];
   const ranks = new Map();
 
-  // Tous les vainqueurs obtiennent le rang 1
+  // Tous les vainqueurs désignés obtiennent le rang 1
   winners.forEach(player => {
     ranks.set(player.id, 1);
   });
 
-  // Les autres joueurs commencent au rang 2
+  // Les autres commencent après le nombre de vainqueurs désignés
   let previousScore = null;
-  let rank = 1;
-
-  others.forEach((player, index) => {
-    const score = getScore(player);
-
-    if (index === 0 || score !== previousScore) {
-      rank = index + 2;
-    }
-
-    ranks.set(player.id, rank);
-    previousScore = score;
-  });
-
-  // Classement des autres joueurs.
-  // Ils commencent après le nombre de vainqueurs désignés.
-  previousScore = null;
+  let rank = winners.length + 1;
 
   others.forEach((player, index) => {
     const score = getScore(player);
@@ -143,12 +129,19 @@ export default function CompteurPoints({ user, authUser }) {
   const [customPoints, setCustomPoints] = useState({});
   const [showParticipantsModal, setShowParticipantsModal] = useState(false);
 
+  const canManageCounter = Boolean(
+    compteur && (
+      currentUser?.role === "admin" ||
+      String(compteur.user_id) === String(currentUser?.id) ||
+      String(compteur.partie_createur_id) === String(currentUser?.id)
+    )
+  );
+
   const fetchCompteurs = useCallback(async () => {
     if (!currentUser?.id) return;
     const { data, error: fetchError } = await supabase
       .from("compteurs_points")
-      .select("id, jeu_id, game_name, lieu, date_partie, heure_partie, created_at, partie_id")
-      .eq("user_id", currentUser.id)
+      .select("id, user_id, jeu_id, game_name, lieu, date_partie, heure_partie, created_at, partie_id")
       .eq("status", "active")
       .order("updated_at", { ascending: false });
     if (fetchError) throw fetchError;
@@ -208,7 +201,24 @@ export default function CompteurPoints({ user, authUser }) {
         .eq("id", id)
         .single();
       if (counterError) throw counterError;
-      if (data.user_id !== currentUser?.id) throw new Error("Ce compteur ne vous appartient pas.");
+
+      // Récupérer le créateur de la partie associée au compteur
+      let partieCreateurId = null;
+
+      if (data.partie_id) {
+        const { data: partieData, error: partieError } = await supabase
+          .from("parties")
+          .select("utilisateur_id")
+          .eq("id", data.partie_id)
+          .maybeSingle();
+
+        if (partieError) {
+          console.error("Erreur récupération créateur partie :", partieError);
+        }
+
+        partieCreateurId = partieData?.utilisateur_id || null;
+      }
+
       let couvertureUrl = null;
 
       if (data.jeu_id) {
@@ -224,6 +234,7 @@ export default function CompteurPoints({ user, authUser }) {
       setCompteur({
         ...data,
         couverture_url: couvertureUrl,
+        partie_createur_id: partieCreateurId,
       });
 
       setParticipants(
@@ -565,6 +576,11 @@ export default function CompteurPoints({ user, authUser }) {
   const archiveCounter = async () => {
     if (!compteur || saving) return;
 
+    if (!canManageCounter) {
+      setError("Vous n'avez pas les droits pour archiver ce compteur.");
+      return;
+    }
+
     if (!participants.length) {
       setError("Impossible d'archiver une partie sans participant.");
       return;
@@ -648,6 +664,11 @@ export default function CompteurPoints({ user, authUser }) {
 
   const deleteCounter = async () => {
     if (!compteur?.id || saving) return;
+
+    if (!canManageCounter) {
+      setError("Vous n'avez pas les droits pour supprimer ce compteur.");
+      return;
+    }
 
     const confirmed = window.confirm(
       `Voulez-vous vraiment supprimer le compteur "${compteur.game_name}" ?\n\nCette action supprimera également les scores enregistrés dans ce compteur. Elle ne supprimera pas la partie éventuellement associée.`
@@ -737,35 +758,39 @@ export default function CompteurPoints({ user, authUser }) {
                 <span className="hidden sm:inline">Gérer les joueurs</span>
               </button>
 
-              {/* Supprimer le compteur */}
-              <button
-                onClick={deleteCounter}
-                disabled={saving}
-                title="Supprimer le compteur"
-                aria-label="Supprimer le compteur"
-                className="flex-1 md:flex-none inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 hover:bg-red-700 text-white px-3 sm:px-5 py-3 font-bold transition disabled:opacity-50"
-              >
-                <X size={19}/>
-                <span className="hidden sm:inline">Supprimer</span>
-              </button>
+              {/* Supprimer le compteur : réservé aux personnes autorisées */}
+              {canManageCounter && (
+                <button
+                  onClick={deleteCounter}
+                  disabled={saving}
+                  title="Supprimer le compteur"
+                  aria-label="Supprimer le compteur"
+                  className="flex-1 md:flex-none inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 hover:bg-red-700 text-white px-3 sm:px-5 py-3 font-bold transition disabled:opacity-50"
+                >
+                  <X size={19}/>
+                  <span className="hidden sm:inline">Supprimer</span>
+                </button>
+              )}
 
-              {/* Terminer et archiver */}
-              <button
-                onClick={() => {
-                  setArchiveDate(nowDate());
-                  setArchiveTime(nowTime());
-                  setShowArchiveConfirm(true);
-                }}
-                disabled={saving}
-                title="Terminer et archiver"
-                aria-label="Terminer et archiver"
-                className="flex-1 md:flex-none inline-flex items-center justify-center gap-2 rounded-xl bg-green-500 hover:bg-green-600 text-indigo-950 px-3 sm:px-5 py-3 font-black shadow-lg hover:-translate-y-0.5 transition disabled:opacity-50"
-              >
-                <Archive size={19}/>
-                <span className="hidden sm:inline">
-                  {saving ? "Archivage…" : "Terminer et archiver"}
-                </span>
-              </button>
+              {/* Terminer et archiver : réservé aux personnes autorisées */}
+              {canManageCounter && (
+                <button
+                  onClick={() => {
+                    setArchiveDate(nowDate());
+                    setArchiveTime(nowTime());
+                    setShowArchiveConfirm(true);
+                  }}
+                  disabled={saving}
+                  title="Terminer et archiver"
+                  aria-label="Terminer et archiver"
+                  className="flex-1 md:flex-none inline-flex items-center justify-center gap-2 rounded-xl bg-green-500 hover:bg-green-600 text-indigo-950 px-3 sm:px-5 py-3 font-black shadow-lg hover:-translate-y-0.5 transition disabled:opacity-50"
+                >
+                  <Archive size={19}/>
+                  <span className="hidden sm:inline">
+                    {saving ? "Archivage…" : "Terminer et archiver"}
+                  </span>
+                </button>
+              )}
 
             </div>
           </div>
@@ -773,7 +798,7 @@ export default function CompteurPoints({ user, authUser }) {
 
         {error && <div className="mt-4 rounded-xl bg-red-50 border border-red-200 text-red-700 p-3 text-sm">{error}</div>}
 
-        {showArchiveConfirm && (
+        {showArchiveConfirm && canManageCounter && (
           <div className="fixed inset-0 z-[120] bg-black/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
             <div className="w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-3xl bg-white shadow-2xl">
 
