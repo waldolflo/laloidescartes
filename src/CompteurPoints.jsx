@@ -9,6 +9,33 @@ import {
 
 const LIEU_DEFAUT = "La loi des cartes";
 
+const PLAYER_COLORS = [
+  "#FDE2E2", // Rose
+  "#FCE7C8", // Orange
+  "#FEF3C7", // Jaune
+  "#DCFCE7", // Vert
+  "#D1FAE5", // Turquoise
+  "#DBEAFE", // Bleu
+  "#E0E7FF", // Indigo
+  "#EDE9FE", // Violet
+  "#F3E8FF", // Mauve
+  "#FCE7F3", // Rose clair
+];
+
+const randomPlayerColor = () =>
+  PLAYER_COLORS[Math.floor(Math.random() * PLAYER_COLORS.length)];
+
+const sortPlayersByScore = (players) =>
+  [...players]
+    .sort((a, b) => {
+      const difference = (Number(b.score) || 0) - (Number(a.score) || 0);
+      return difference || (a.sort_order ?? 0) - (b.sort_order ?? 0);
+    })
+    .map((player, index) => ({
+      ...player,
+      sort_order: index,
+    }));
+
 const dateLocale = (date) => date
   ? new Date(`${date}T12:00:00`).toLocaleDateString("fr-FR", {
       weekday: "long", day: "numeric", month: "long", year: "numeric"
@@ -57,6 +84,7 @@ export default function CompteurPoints({ user, authUser }) {
   const [heurePartie, setHeurePartie] = useState(nowTime());
   const [participantSearch, setParticipantSearch] = useState("");
   const [newPlayerName, setNewPlayerName] = useState("");
+  const [customPoints, setCustomPoints] = useState("10");
 
   const fetchCompteurs = useCallback(async () => {
     if (!currentUser?.id) return;
@@ -124,8 +152,26 @@ export default function CompteurPoints({ user, authUser }) {
         .single();
       if (counterError) throw counterError;
       if (data.user_id !== currentUser?.id) throw new Error("Ce compteur ne vous appartient pas.");
-      setCompteur(data);
-      setParticipants((data.compteurs_points_joueurs || []).sort((a, b) => a.sort_order - b.sort_order));
+      let couvertureUrl = null;
+
+      if (data.jeu_id) {
+        const { data: gameData } = await supabase
+          .from("jeux")
+          .select("couverture_url")
+          .eq("id", data.jeu_id)
+          .maybeSingle();
+
+        couvertureUrl = gameData?.couverture_url || null;
+      }
+
+      setCompteur({
+        ...data,
+        couverture_url: couvertureUrl,
+      });
+
+      setParticipants(
+        sortPlayersByScore(data.compteurs_points_joueurs || [])
+      );
       setShowCreation(false);
     } catch (e) {
       console.error(e);
@@ -273,7 +319,8 @@ export default function CompteurPoints({ user, authUser }) {
         participant_id: p.participant_id === null ? null : String(p.participant_id),
         player_name: p.player_name,
         score: Number(p.score) || 0,
-        sort_order: index
+        sort_order: index,
+        card_color: p.card_color || randomPlayerColor(),
       }));
       const { error: playersError } = await supabase.from("compteurs_points_joueurs").insert(rows);
       if (playersError) throw playersError;
@@ -288,9 +335,13 @@ export default function CompteurPoints({ user, authUser }) {
     }
   };
 
-  const persistScores = async (next) => {
+  const persistScores = async (players) => {
+    const next = sortPlayersByScore(players);
+
     setParticipants(next);
+
     if (!compteur?.id) return;
+
     const updates = next.map(p => ({
       id: p.id,
       counter_id: compteur.id,
@@ -299,30 +350,76 @@ export default function CompteurPoints({ user, authUser }) {
       participant_id: p.participant_id === null ? null : String(p.participant_id),
       player_name: p.player_name,
       score: Number(p.score) || 0,
-      sort_order: p.sort_order
+      sort_order: p.sort_order,
+      card_color: p.card_color || randomPlayerColor(),
     }));
-    const { error: updateError } = await supabase.from("compteurs_points_joueurs").upsert(updates);
+
+    const { error: updateError } = await supabase
+      .from("compteurs_points_joueurs")
+      .upsert(updates);
+
     if (updateError) {
       console.error(updateError);
       setError("La modification n'a pas pu être sauvegardée. Vérifiez votre connexion.");
     } else {
       setError("");
-      await supabase.from("compteurs_points").update({ updated_at: new Date().toISOString() }).eq("id", compteur.id);
+
+      await supabase
+        .from("compteurs_points")
+        .update({ updated_at: new Date().toISOString() })
+        .eq("id", compteur.id);
     }
   };
 
   const changeScore = (playerId, delta) => {
-    const next = participants.map(p => p.id === playerId ? { ...p, score: (Number(p.score) || 0) + delta } : p);
+    const next = participants.map(p =>
+      p.id === playerId
+        ? { ...p, score: (Number(p.score) || 0) + delta }
+        : p
+    );
+
     persistScores(next);
   };
 
   const editScore = (playerId, value) => {
-    const next = participants.map(p => p.id === playerId ? { ...p, score: value === "" ? 0 : Number(value) } : p);
+    // Modification temporaire : aucun tri ni sauvegarde pendant la saisie.
+    setParticipants(prev =>
+      prev.map(p =>
+        p.id === playerId
+          ? { ...p, score: value }
+          : p
+      )
+    );
+  };
+
+  const validateScore = (playerId) => {
+    const next = participants.map(p => {
+      if (p.id !== playerId) return p;
+
+      const value = Number(p.score);
+
+      return {
+        ...p,
+        score: p.score === "" || !Number.isFinite(value) ? 0 : value,
+      };
+    });
+
     persistScores(next);
   };
 
   const resetScore = (playerId) => {
-    const next = participants.map(p => p.id === playerId ? { ...p, score: 0 } : p);
+    const next = participants.map(p =>
+      p.id === playerId ? { ...p, score: 0 } : p
+    );
+
+    persistScores(next);
+  };
+
+  const changePlayerColor = (playerId, color) => {
+    const next = participants.map(p =>
+      p.id === playerId ? { ...p, card_color: color } : p
+    );
+
     persistScores(next);
   };
 
@@ -344,10 +441,11 @@ export default function CompteurPoints({ user, authUser }) {
       participant_id: String(player.id),
       player_name: player.nom,
       score: 0,
-      sort_order: participants.length
+      sort_order: participants.length,
+      card_color: randomPlayerColor(),
     }).select("*").single();
     if (insertError) return setError(insertError.message);
-    setParticipants(prev => [...prev, data]);
+    setParticipants(prev => sortPlayersByScore([...prev, data]));
     setParticipantSearch("");
   };
 
@@ -360,10 +458,11 @@ export default function CompteurPoints({ user, authUser }) {
       participant_id: null,
       player_name: name,
       score: 0,
-      sort_order: participants.length
+      sort_order: participants.length,
+      card_color: randomPlayerColor(),
     }).select("*").single();
     if (insertError) return setError(insertError.message);
-    setParticipants(prev => [...prev, data]);
+    setParticipants(prev => sortPlayersByScore([...prev, data]));
     setNewPlayerName("");
   };
 
@@ -447,14 +546,24 @@ export default function CompteurPoints({ user, authUser }) {
       <div className="max-w-[1500px] mx-auto py-5">
         <div className="rounded-[2rem] overflow-hidden bg-gradient-to-br from-purple-950 via-purple-900 to-indigo-950 text-white shadow-xl">
           <div className="p-5 md:p-7 flex flex-col md:flex-row md:items-center gap-4 justify-between">
-            <div className="min-w-0">
-              <button onClick={() => navigate("/compteur-points")} className="inline-flex items-center gap-2 text-purple-200 hover:text-white text-sm mb-3"><ArrowLeft size={16}/> Tous les compteurs</button>
-              <p className="text-purple-200 text-xs uppercase tracking-widest font-bold">Compteur de points en cours</p>
-              <h1 className="text-3xl md:text-4xl font-black mt-1">{compteur.game_name}</h1>
-              <div className="flex flex-wrap gap-3 mt-3 text-sm text-purple-100">
-                <span className="inline-flex items-center gap-1.5"><MapPin size={15}/>{compteur.lieu}</span>
-                <span className="inline-flex items-center gap-1.5"><CalendarDays size={15}/>{dateLocale(compteur.date_partie)}</span>
-                <span className="inline-flex items-center gap-1.5"><Clock3 size={15}/>{String(compteur.heure_partie || "").slice(0,5)}</span>
+            <div className="min-w-0 flex items-center gap-3">
+              {compteur.couverture_url && (
+                <img
+                  src={compteur.couverture_url}
+                  alt=""
+                  className="w-12 h-16 md:w-14 md:h-[72px] rounded-lg object-cover shadow-lg border border-white/20 flex-shrink-0"
+                />
+              )}
+
+              <div className="min-w-0">
+                <button onClick={() => navigate("/compteur-points")} className="inline-flex items-center gap-2 text-purple-200 hover:text-white text-sm mb-3"><ArrowLeft size={16}/> Tous les compteurs</button>
+                <p className="text-purple-200 text-xs uppercase tracking-widest font-bold">Compteur de points en cours</p>
+                <h1 className="text-3xl md:text-4xl font-black mt-1">{compteur.game_name}</h1>
+                <div className="flex flex-wrap gap-3 mt-3 text-sm text-purple-100">
+                  <span className="inline-flex items-center gap-1.5"><MapPin size={15}/>{compteur.lieu}</span>
+                  <span className="inline-flex items-center gap-1.5"><CalendarDays size={15}/>{dateLocale(compteur.date_partie)}</span>
+                  <span className="inline-flex items-center gap-1.5"><Clock3 size={15}/>{String(compteur.heure_partie || "").slice(0,5)}</span>
+                </div>
               </div>
             </div>
             <button onClick={() => { setArchiveDate(nowDate()); setArchiveTime(nowTime()); setShowArchiveConfirm(true); }} disabled={saving} className="inline-flex items-center justify-center gap-2 rounded-xl bg-white text-indigo-950 px-5 py-3 font-black shadow-lg hover:-translate-y-0.5 transition disabled:opacity-60"><Archive size={18}/>{saving ? "Archivage…" : "Terminer et archiver"}</button>
@@ -490,20 +599,139 @@ export default function CompteurPoints({ user, authUser }) {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 mt-4">
           {participants.map((p, index) => (
-            <div key={p.id} className="relative bg-white border border-gray-200 rounded-3xl shadow-sm p-5 flex flex-col">
+            <div
+              key={p.id}
+              className="relative border rounded-3xl shadow-sm p-5 flex flex-col transition-all duration-300"
+              style={{
+                backgroundColor: p.card_color || "#FFFFFF",
+                borderColor: p.card_color || "#E5E7EB",
+              }}
+            >
               <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0"><div className="text-xs uppercase tracking-widest text-gray-400 font-bold">Joueur {index + 1}</div><h3 className="text-xl font-black text-gray-900 truncate mt-1">{p.player_name}</h3></div>
-                <button onClick={() => removePlayer(p.id)} className="w-9 h-9 rounded-xl text-gray-400 hover:text-red-600 hover:bg-red-50 flex items-center justify-center" title="Retirer ce joueur"><X size={18}/></button>
+                <div className="min-w-0">
+                  <div className="text-xs uppercase tracking-widest text-gray-500 font-bold">
+                    {index === 0 ? "🏆 1er joueur" : `Joueur ${index + 1}`}
+                  </div>
+                  <h3 className="text-xl font-black text-gray-900 truncate mt-1">
+                    {p.player_name}
+                  </h3>
+                </div>
+
+                <div className="flex items-center gap-1">
+                  <label
+                    className="w-9 h-9 rounded-xl bg-white/70 hover:bg-white flex items-center justify-center cursor-pointer shadow-sm"
+                    title="Choisir la couleur du joueur"
+                  >
+                    <input
+                      type="color"
+                      value={p.card_color || "#FFFFFF"}
+                      onChange={e => changePlayerColor(p.id, e.target.value)}
+                      className="absolute opacity-0 w-0 h-0"
+                    />
+                    <span className="text-lg">🎨</span>
+                  </label>
+
+                  <button
+                    onClick={() => removePlayer(p.id)}
+                    className="w-9 h-9 rounded-xl text-gray-500 hover:text-red-600 hover:bg-white/70 flex items-center justify-center"
+                    title="Retirer ce joueur"
+                  >
+                    <X size={18}/>
+                  </button>
+                </div>
               </div>
+
               <div className="flex items-center justify-center gap-3 my-5">
-                <button onClick={() => changeScore(p.id, -1)} className="w-14 h-14 rounded-2xl bg-gray-100 hover:bg-gray-200 text-gray-800 flex items-center justify-center active:scale-95"><Minus size={24}/></button>
-                <input type="number" value={p.score} onChange={e => editScore(p.id, e.target.value)} className="w-36 text-center text-5xl font-black tabular-nums text-indigo-950 border-0 border-b-2 border-indigo-100 focus:border-indigo-500 focus:outline-none bg-transparent py-2" aria-label={`Score de ${p.player_name}`}/>
-                <button onClick={() => changeScore(p.id, 1)} className="w-14 h-14 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white flex items-center justify-center active:scale-95"><Plus size={24}/></button>
+                <button
+                  onClick={() => changeScore(p.id, -1)}
+                  className="w-14 h-14 rounded-2xl bg-white/80 hover:bg-white text-gray-800 flex items-center justify-center shadow-sm active:scale-95"
+                >
+                  <Minus size={24}/>
+                </button>
+
+                <input
+                  type="number"
+                  value={p.score}
+                  onChange={e => editScore(p.id, e.target.value)}
+                  onBlur={() => validateScore(p.id)}
+                  onKeyDown={e => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      e.currentTarget.blur();
+                    }
+                  }}
+                  className="w-36 text-center text-5xl font-black tabular-nums text-gray-900 border-0 border-b-2 border-gray-400/40 focus:border-indigo-500 focus:outline-none bg-transparent py-2"
+                  aria-label={`Score de ${p.player_name}`}
+                />
+
+                <button
+                  onClick={() => changeScore(p.id, 1)}
+                  className="w-14 h-14 rounded-2xl bg-indigo-700 hover:bg-indigo-800 text-white flex items-center justify-center shadow-sm active:scale-95"
+                >
+                  <Plus size={24}/>
+                </button>
               </div>
+
               <div className="grid grid-cols-3 gap-2">
-                {[-5, 5, 10].map(v => <button key={v} onClick={() => changeScore(p.id, v)} className={`rounded-xl py-2 text-sm font-bold transition ${v < 0 ? "bg-red-50 text-red-600 hover:bg-red-100" : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"}`}>{v > 0 ? `+${v}` : v}</button>)}
+                {[-5, 5, 10].map(v => (
+                  <button
+                    key={v}
+                    onClick={() => changeScore(p.id, v)}
+                    className={`rounded-xl py-2 text-sm font-bold transition ${
+                      v < 0
+                        ? "bg-white/70 text-red-600 hover:bg-white"
+                        : "bg-white/70 text-emerald-700 hover:bg-white"
+                    }`}
+                  >
+                    {v > 0 ? `+${v}` : v}
+                  </button>
+                ))}
               </div>
-              <button onClick={() => resetScore(p.id)} className="mt-3 inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-gray-400 hover:text-gray-700"><RotateCcw size={13}/> Remettre à zéro</button>
+
+              <div className="mt-4 flex gap-2">
+                <input
+                  type="number"
+                  min="0"
+                  value={customPoints}
+                  onChange={e => setCustomPoints(e.target.value)}
+                  placeholder="Valeur"
+                  className="min-w-0 w-full rounded-xl border border-gray-300/50 bg-white/70 px-3 py-2 text-center font-bold text-gray-800 outline-none focus:ring-2 focus:ring-indigo-400"
+                />
+
+                <button
+                  onClick={() => {
+                    const value = Number(customPoints);
+                    if (Number.isFinite(value) && value > 0) {
+                      changeScore(p.id, value);
+                    }
+                  }}
+                  disabled={!customPoints || Number(customPoints) <= 0}
+                  className="flex-1 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-2 font-bold text-sm disabled:opacity-40"
+                >
+                  + Ajouter
+                </button>
+
+                <button
+                  onClick={() => {
+                    const value = Number(customPoints);
+                    if (Number.isFinite(value) && value > 0) {
+                      changeScore(p.id, -value);
+                    }
+                  }}
+                  disabled={!customPoints || Number(customPoints) <= 0}
+                  className="flex-1 rounded-xl bg-red-600 hover:bg-red-700 text-white px-3 py-2 font-bold text-sm disabled:opacity-40"
+                >
+                  − Retirer
+                </button>
+              </div>
+
+              <button
+                onClick={() => resetScore(p.id)}
+                className="mt-3 inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-gray-600 hover:text-gray-900"
+              >
+                <RotateCcw size={13}/>
+                Remettre à zéro
+              </button>
             </div>
           ))}
         </div>
