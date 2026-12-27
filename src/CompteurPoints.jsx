@@ -1125,7 +1125,7 @@ export default function CompteurPoints({ user, authUser }) {
               >
                 {/* NOM DU JOUEUR ET COMMANDES */}
                 <div className={`flex items-center justify-between ${
-                  compact ? "gap-1" : "items-start gap-3"
+                  compact ? "gap-0.5" : "items-start gap-3"
                 }`}>
                   <div className="min-w-0 flex-1">
                     <div className={`uppercase tracking-wider text-gray-500 font-bold ${
@@ -1136,7 +1136,7 @@ export default function CompteurPoints({ user, authUser }) {
 
                     <h3 className={`font-black text-gray-900 truncate ${
                       compact
-                        ? "text-sm sm:text-xl mt-0.5"
+                        ? "text-[13px] sm:text-xl mt-0.5"
                         : "text-xl mt-1"
                     }`}>
                       {p.is_winner && (
@@ -1151,20 +1151,22 @@ export default function CompteurPoints({ user, authUser }) {
                   <div className={`flex items-center flex-shrink-0 ${
                     compact ? "gap-0 sm:gap-1" : "gap-1"
                   }`}>
+                    {/* Remettre à zéro */}
                     <button
                       onClick={() => resetScore(p.id)}
                       className={`rounded-lg bg-white/70 hover:bg-white text-gray-600 hover:text-indigo-700 flex items-center justify-center shadow-sm ${
-                        compact ? "w-7 h-7 sm:w-9 sm:h-9" : "w-9 h-9 rounded-xl"
+                        compact ? "w-[22px] h-[22px] sm:w-9 sm:h-9" : "w-9 h-9 rounded-xl"
                       }`}
                       title="Remettre le score à zéro"
                       aria-label={`Remettre le score de ${p.player_name} à zéro`}
                     >
-                      <RotateCcw size={compact ? 14 : 17} />
+                      <RotateCcw size={compact ? 11 : 17} />
                     </button>
 
+                    {/* Couleur */}
                     <label
                       className={`bg-white/70 hover:bg-white flex items-center justify-center cursor-pointer shadow-sm ${
-                        compact ? "w-7 h-7 sm:w-9 sm:h-9 rounded-lg" : "w-9 h-9 rounded-xl"
+                        compact ? "w-[22px] h-[22px] sm:w-9 sm:h-9 rounded-lg" : "w-9 h-9 rounded-xl"
                       }`}
                       title="Choisir la couleur du joueur"
                     >
@@ -1174,34 +1176,38 @@ export default function CompteurPoints({ user, authUser }) {
                         onChange={e => changePlayerColor(p.id, e.target.value)}
                         className="absolute opacity-0 w-0 h-0"
                       />
-                      <span className={compact ? "text-sm sm:text-lg" : "text-lg"}>
+                      <span className={compact ? "text-[11px] sm:text-lg" : "text-lg"}>
                         🎨
                       </span>
                     </label>
+
+                    {/* Vainqueur */}
                     <button
                       onClick={() => toggleWinner(p.id)}
                       disabled={saving}
                       className={`flex items-center justify-center shadow-sm transition ${
-                        compact ? "w-7 h-7 sm:w-9 sm:h-9 rounded-lg" : "w-9 h-9 rounded-xl"
+                        compact ? "w-[22px] h-[22px] sm:w-9 sm:h-9 rounded-lg" : "w-9 h-9 rounded-xl"
                       } ${
                         p.is_winner
-                          ? "bg-yellow-400 text-yellow-950 ring-2 ring-yellow-500"
+                          ? "bg-yellow-400 text-yellow-950 ring-1 sm:ring-2 ring-yellow-500"
                           : "bg-white/70 text-gray-500 hover:bg-yellow-100 hover:text-yellow-700"
                       }`}
                       title={p.is_winner ? "Retirer le titre de vainqueur" : "Désigner comme vainqueur"}
                       aria-label={p.is_winner ? `Retirer ${p.player_name} des vainqueurs` : `Désigner ${p.player_name} comme vainqueur`}
                     >
-                      <Trophy size={compact ? 14 : 18} />
+                      <Trophy size={compact ? 11 : 18} />
                     </button>
+
+                    {/* Supprimer */}
                     <button
                       onClick={() => removePlayer(p.id)}
                       className={`text-gray-500 hover:text-red-600 hover:bg-white/70 flex items-center justify-center ${
-                        compact ? "w-7 h-7 sm:w-9 sm:h-9 rounded-lg" : "w-9 h-9 rounded-xl"
+                        compact ? "w-[22px] h-[22px] sm:w-9 sm:h-9 rounded-lg" : "w-9 h-9 rounded-xl"
                       }`}
                       title="Retirer ce joueur"
                       aria-label={`Retirer ${p.player_name}`}
                     >
-                      <X size={compact ? 15 : 18} />
+                      <X size={compact ? 12 : 18} />
                     </button>
                   </div>
                 </div>
