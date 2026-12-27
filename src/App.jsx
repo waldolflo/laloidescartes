@@ -70,7 +70,7 @@ function Navbar({ currentUser, authUser, onLogout }) {
 
         <div className="max-w-[1600px] mx-auto">
 
-          <div className="relative overflow-hidden rounded-[1.75rem] shadow-2xl bg-gradient-to-br from-purple-950 via-purple-900 to-indigo-950">
+          <div className="relative rounded-[1.75rem] shadow-2xl bg-gradient-to-br from-purple-950 via-purple-900 to-indigo-950">
 
             {/* ==================================================
                 DÉCOR
@@ -136,7 +136,7 @@ function Navbar({ currentUser, authUser, onLogout }) {
 
                     if (to === "/outils") {
                       return (
-                        <div key={to} className="relative group">
+                        <div key={to} className="relative z-[100] group">
                           <button
                             type="button"
                             className={`relative flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold transition-all ${
@@ -153,7 +153,7 @@ function Navbar({ currentUser, authUser, onLogout }) {
                             )}
                           </button>
 
-                          <div className="absolute left-0 top-full pt-2 hidden group-hover:block group-focus-within:block z-50">
+                          <div className="absolute left-0 top-full pt-2 hidden group-hover:block group-focus-within:block z-[110]">
                             <div className="w-56 rounded-xl bg-white p-2 shadow-2xl border border-gray-100">
                               <Link
                                 to="/statistiques"
