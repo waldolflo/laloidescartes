@@ -4,7 +4,7 @@ import { supabase } from "./supabaseClient";
 import {
   ArrowLeft, Archive, CalendarDays, Check, ChevronDown, Clock3,
   Dices, Loader2, MapPin, Minus, Plus, RotateCcw, Search,
-  Trophy, Crown, UserPlus, Users, X, UserRound, UserRoundPlus
+  Trophy, Crown,  Palette, UserPlus, Users, X, UserRound, UserRoundPlus
 } from "lucide-react";
 
 const LIEU_DEFAUT = "La loi des cartes";
@@ -22,8 +22,19 @@ const PLAYER_COLORS = [
   "#c90072", // Rose clair
 ];
 
-const randomPlayerColor = () =>
-  PLAYER_COLORS[Math.floor(Math.random() * PLAYER_COLORS.length)];
+const randomPlayerColor = (usedColors = []) => {
+  const availableColors = PLAYER_COLORS.filter(
+    color => !usedColors.includes(color)
+  );
+
+  const colorsToChooseFrom = availableColors.length > 0
+    ? availableColors
+    : PLAYER_COLORS;
+
+  return colorsToChooseFrom[
+    Math.floor(Math.random() * colorsToChooseFrom.length)
+  ];
+};
 
 const sortPlayersByScore = (players) =>
   [...players]
@@ -387,18 +398,25 @@ export default function CompteurPoints({ user, authUser }) {
         ? Math.floor(Math.random() * participants.length)
         : -1;
 
-      const rows = participants.map((p, index) => ({
-        counter_id: created.id,
-        inscription_id: p.inscription_id || null,
-        participant_type: p.participant_type,
-        participant_id: p.participant_id === null ? null : String(p.participant_id),
-        player_name: p.player_name,
-        score: Number(p.score) || 0,
-        sort_order: index,
-        card_color: p.card_color || randomPlayerColor(),
-        is_winner: Boolean(p.is_winner),
-        is_first_player: index === firstPlayerIndex
-      }));
+      const usedColors = [];
+
+      const rows = participants.map((p, index) => {
+        const color = p.card_color || randomPlayerColor(usedColors);
+        usedColors.push(color);
+
+        return {
+          counter_id: created.id,
+          inscription_id: p.inscription_id || null,
+          participant_type: p.participant_type,
+          participant_id: p.participant_id === null ? null : String(p.participant_id),
+          player_name: p.player_name,
+          score: Number(p.score) || 0,
+          sort_order: index,
+          card_color: color,
+          is_winner: Boolean(p.is_winner),
+          is_first_player: index === firstPlayerIndex
+        };
+      });
       const { error: playersError } = await supabase.from("compteurs_points_joueurs").insert(rows);
       if (playersError) throw playersError;
       await fetchCompteurs();
@@ -546,7 +564,9 @@ export default function CompteurPoints({ user, authUser }) {
       player_name: player.nom,
       score: 0,
       sort_order: participants.length,
-      card_color: randomPlayerColor(),
+      card_color: randomPlayerColor(
+        participants.map(p => p.card_color).filter(Boolean)
+      ),
       is_winner: false,
     }).select("*").single();
     if (insertError) return setError(insertError.message);
@@ -570,7 +590,9 @@ export default function CompteurPoints({ user, authUser }) {
       player_name: name,
       score: 0,
       sort_order: participants.length,
-      card_color: randomPlayerColor(),
+      card_color: randomPlayerColor(
+        participants.map(p => p.card_color).filter(Boolean)
+      ),
       is_winner: false,
     }).select("*").single();
     if (insertError) return setError(insertError.message);
@@ -1171,6 +1193,7 @@ export default function CompteurPoints({ user, authUser }) {
                     <div className={`uppercase tracking-wider text-white-500 font-bold ${
                       compact ? "text-[9px] sm:text-xs" : "text-xs tracking-widest"
                     }`}>
+                      <span className="inline-flex items-center gap-1 mt-1 rounded-full bg-blue-400 text-amber-950 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide">{`J${index + 1}`}</span>
                       {p.is_first_player && (
                         <span className="inline-flex items-center gap-1 mt-1 rounded-full bg-green-400 text-amber-950 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide">
                           <Dices size={12} />
@@ -1185,7 +1208,7 @@ export default function CompteurPoints({ user, authUser }) {
                         </span>
                       )}
 
-                      <span>{`J${index + 1}`}</span>
+            
                     </div>
 
                     <h3 className={`font-black text-gray-900 truncate ${
@@ -1195,69 +1218,6 @@ export default function CompteurPoints({ user, authUser }) {
                     }`}>
                       {p.player_name}
                     </h3>
-                  </div>
-
-                  <div className={`flex items-center flex-shrink-0 ${
-                    compact ? "gap-0 sm:gap-1" : "gap-1"
-                  }`}>
-                    {/* Remettre à zéro */}
-                    <button
-                      onClick={() => resetScore(p.id)}
-                      className={`rounded-lg bg-white/70 hover:bg-white text-gray-600 hover:text-indigo-700 flex items-center justify-center shadow-sm ${
-                        compact ? "w-[22px] h-[22px] sm:w-9 sm:h-9" : "w-9 h-9 rounded-xl"
-                      }`}
-                      title="Remettre le score à zéro"
-                      aria-label={`Remettre le score de ${p.player_name} à zéro`}
-                    >
-                      <RotateCcw size={compact ? 11 : 17} />
-                    </button>
-
-                    {/* Couleur */}
-                    <label
-                      className={`bg-white/70 hover:bg-white flex items-center justify-center cursor-pointer shadow-sm ${
-                        compact ? "w-[22px] h-[22px] sm:w-9 sm:h-9 rounded-lg" : "w-9 h-9 rounded-xl"
-                      }`}
-                      title="Choisir la couleur du joueur"
-                    >
-                      <input
-                        type="color"
-                        value={p.card_color || "#FFFFFF"}
-                        onChange={e => changePlayerColor(p.id, e.target.value)}
-                        className="absolute opacity-0 w-0 h-0"
-                      />
-                      <span className={compact ? "text-[11px] sm:text-lg" : "text-lg"}>
-                        🎨
-                      </span>
-                    </label>
-
-                    {/* Vainqueur */}
-                    <button
-                      onClick={() => toggleWinner(p.id)}
-                      disabled={saving}
-                      className={`flex items-center justify-center shadow-sm transition ${
-                        compact ? "w-[22px] h-[22px] sm:w-9 sm:h-9 rounded-lg" : "w-9 h-9 rounded-xl"
-                      } ${
-                        p.is_winner
-                          ? "bg-yellow-400 text-yellow-950 ring-1 sm:ring-2 ring-yellow-500"
-                          : "bg-white/70 text-gray-500 hover:bg-yellow-100 hover:text-yellow-700"
-                      }`}
-                      title={p.is_winner ? "Retirer le titre de vainqueur" : "Désigner comme vainqueur"}
-                      aria-label={p.is_winner ? `Retirer ${p.player_name} des vainqueurs` : `Désigner ${p.player_name} comme vainqueur`}
-                    >
-                      <Trophy size={compact ? 11 : 18} />
-                    </button>
-
-                    {/* Supprimer */}
-                    <button
-                      onClick={() => removePlayer(p.id)}
-                      className={`text-gray-500 hover:text-red-600 hover:bg-white/70 flex items-center justify-center ${
-                        compact ? "w-[22px] h-[22px] sm:w-9 sm:h-9 rounded-lg" : "w-9 h-9 rounded-xl"
-                      }`}
-                      title="Retirer ce joueur"
-                      aria-label={`Retirer ${p.player_name}`}
-                    >
-                      <X size={compact ? 12 : 18} />
-                    </button>
                   </div>
                 </div>
 
@@ -1433,27 +1393,79 @@ export default function CompteurPoints({ user, authUser }) {
               <div className="flex items-center justify-between gap-3"><div><h3 className="text-lg font-black text-gray-900">Participants</h3><p className="text-sm text-gray-500">{participants.length} joueur{participants.length > 1 ? "s" : ""} sélectionné{participants.length > 1 ? "s" : ""}</p></div></div>
               {participants.length > 0 && (
                 <div className="flex flex-wrap gap-2 mt-3">
-                  {participants.map((p, i) => (
-                    <span
-                      key={`${p.participant_type}-${p.participant_id || p.player_name}-${i}`}
-                      className="inline-flex items-center gap-2 rounded-full bg-indigo-50 text-indigo-900 px-3 py-2 text-sm font-semibold"
+                  {participants.map(p => (
+                    <div
+                      key={p.id}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-black/10 px-3 py-2"
+                      style={{
+                        backgroundColor: p.card_color || "#FFFFFF"
+                      }}
                     >
-                      {p.participant_type === "user" ? (
-                        <UserRound size={16} className="text-indigo-600 flex-shrink-0" />
-                      ) : (
-                        <UserRoundPlus size={16} className="text-purple-600 flex-shrink-0" />
-                      )}
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                        {p.participant_type === "user" ? (
+                          <UserRound size={17} className="text-indigo-600 flex-shrink-0" />
+                        ) : (
+                          <UserRoundPlus size={17} className="text-purple-600 flex-shrink-0" />
+                        )}
 
-                      {p.player_name}
+                        <span className="font-semibold text-gray-800 truncate">
+                          {p.player_name}
+                        </span>
+                      </div>
 
-                      <button
-                        onClick={() => setParticipants(prev => prev.filter((_, idx) => idx !== i))}
-                        className="text-indigo-400 hover:text-red-600"
-                        title="Retirer ce participant"
-                      >
-                        <X size={14}/>
-                      </button>
-                    </span>
+                      <div className="flex items-center gap-1 flex-shrink-0">
+
+                        {/* Remettre à zéro */}
+                        <button
+                          onClick={() => resetScore(p.id)}
+                          className="w-9 h-9 rounded-lg bg-white/70 hover:bg-white text-gray-600 hover:text-indigo-700 flex items-center justify-center shadow-sm"
+                          title="Remettre le score à zéro"
+                          aria-label={`Remettre le score de ${p.player_name} à zéro`}
+                        >
+                          <RotateCcw size={17} />
+                        </button>
+
+                        {/* Changer la couleur */}
+                        <label
+                          className="w-9 h-9 rounded-lg bg-white/70 hover:bg-white flex items-center justify-center cursor-pointer shadow-sm"
+                          title="Choisir la couleur du joueur"
+                        >
+                          <input
+                            type="color"
+                            value={p.card_color || "#FFFFFF"}
+                            onChange={e => changePlayerColor(p.id, e.target.value)}
+                            className="absolute opacity-0 w-0 h-0"
+                          />
+                          <Palette size={17} className="text-gray-700" />
+                        </label>
+
+                        {/* Vainqueur */}
+                        <button
+                          onClick={() => toggleWinner(p.id)}
+                          disabled={saving}
+                          className={`w-9 h-9 rounded-lg flex items-center justify-center shadow-sm transition ${
+                            p.is_winner
+                              ? "bg-yellow-400 text-yellow-950 ring-2 ring-yellow-500"
+                              : "bg-white/70 text-gray-500 hover:bg-yellow-100 hover:text-yellow-700"
+                          }`}
+                          title={p.is_winner ? "Retirer le titre de vainqueur" : "Désigner comme vainqueur"}
+                          aria-label={p.is_winner ? `Retirer ${p.player_name} des vainqueurs` : `Désigner ${p.player_name} comme vainqueur`}
+                        >
+                          <Trophy size={17} />
+                        </button>
+
+                        {/* Supprimer */}
+                        <button
+                          onClick={() => removePlayer(p.id)}
+                          className="w-9 h-9 rounded-lg text-gray-500 hover:text-red-600 hover:bg-white/70 flex items-center justify-center"
+                          title="Retirer ce joueur"
+                          aria-label={`Retirer ${p.player_name}`}
+                        >
+                          <X size={17} />
+                        </button>
+
+                      </div>
+                    </div>
                   ))}
                 </div>
               )}
