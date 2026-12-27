@@ -1202,15 +1202,15 @@ export default function CompteurPoints({ user, authUser }) {
 
         
         <div className={`grid ${
-          participants.length >= 8
+          participants.length >= 6
             ? "grid-cols-1 gap-1.5"
-            : participants.length >= 4
+            : participants.length >= 3
               ? "grid-cols-2 sm:grid-cols-2 xl:grid-cols-3 gap-2 sm:gap-4"
               : "grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4"
         } mt-4`}>
           {getPlayerRanking(participants).ordered.map((p, index) => {
-            const compact = participants.length >= 4;
-            const inlineMode = participants.length >= 8;
+            const compact = participants.length >= 3;
+            const inlineMode = participants.length >= 6;
 
             return (
               <div
