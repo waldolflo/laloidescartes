@@ -1289,10 +1289,10 @@ export default function CompteurPoints({ user, authUser }) {
                             [p.id]: e.target.value
                           }))}
                           placeholder="Valeur"
-                          className={`min-w-0 w-full rounded-lg sm:rounded-xl border border-gray-300/50 bg-white/70 text-center font-bold text-gray-800 outline-none focus:ring-2 focus:ring-indigo-400 ${
+                          className={`min-w-0 rounded-lg sm:rounded-xl border border-gray-300/50 bg-white/70 text-center font-bold text-gray-800 outline-none focus:ring-2 focus:ring-indigo-400 ${
                             compact
-                              ? "px-1 py-1.5 sm:px-3 sm:py-2 text-sm sm:text-base"
-                              : "px-3 py-2"
+                              ? "w-10 sm:w-12 px-1 py-1.5 sm:px-2 sm:py-2 text-sm sm:text-base"
+                              : "w-full px-3 py-2"
                           }`}
                           aria-label={`Nombre de points à modifier pour ${p.player_name}`}
                         />
