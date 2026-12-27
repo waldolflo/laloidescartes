@@ -55,30 +55,6 @@ export default function Statistiques({ user }) {
     (_, i) => now.getFullYear() - i
   );
 
-  const [headerMasque, setHeaderMasque] = useState(false);
-
-  // ============================================================
-  // MASQUER LE GRAND BANDEAU AU PREMIER SCROLL
-  // Le bandeau ne réapparaît qu'après un rechargement de la page
-  // ============================================================
-
-  useEffect(() => {
-    const handleScroll = () => {
-      if (window.scrollY > 20) {
-        setHeaderMasque(true);
-        window.removeEventListener("scroll", handleScroll);
-      }
-    };
-
-    window.addEventListener("scroll", handleScroll, {
-      passive: true,
-    });
-
-    return () => {
-      window.removeEventListener("scroll", handleScroll);
-    };
-  }, []);
-
   // ============================================================
   // COULEUR GÉNÉRALE
   // Même logique que Catalogue / Parties
@@ -746,8 +722,7 @@ export default function Statistiques({ user }) {
           EN-TÊTE
       ======================================================== */}
 
-      {!headerMasque && (
-        <section
+      <section
           className={`relative max-w-[1600px] mx-auto overflow-hidden rounded-[2rem] shadow-2xl bg-gradient-to-br ${couleurStatistiques}`}
         >
 
@@ -846,8 +821,7 @@ export default function Statistiques({ user }) {
 
           </div>
 
-        </section>
-      )}
+      </section>
 
       {/* ========================================================
           STATISTIQUES GÉNÉRALES
