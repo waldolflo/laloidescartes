@@ -4,7 +4,7 @@ import { supabase } from "./supabaseClient";
 import {
   ArrowLeft, Archive, CalendarDays, Check, ChevronDown, Clock3,
   Dices, Loader2, MapPin, Minus, Plus, RotateCcw, Search,
-  Trophy, UserPlus, Users, X
+  Trophy, UserPlus, Users, X, UserRound, UserRoundPlus
 } from "lucide-react";
 
 const LIEU_DEFAUT = "La loi des cartes";
@@ -84,7 +84,8 @@ export default function CompteurPoints({ user, authUser }) {
   const [heurePartie, setHeurePartie] = useState(nowTime());
   const [participantSearch, setParticipantSearch] = useState("");
   const [newPlayerName, setNewPlayerName] = useState("");
-  const [customPoints, setCustomPoints] = useState("10");
+  const [customPoints, setCustomPoints] = useState("0");
+  const [showParticipantsModal, setShowParticipantsModal] = useState(false);
 
   const fetchCompteurs = useCallback(async () => {
     if (!currentUser?.id) return;
@@ -461,11 +462,17 @@ export default function CompteurPoints({ user, authUser }) {
     if (insertError) return setError(insertError.message);
     await persistScores([...participants, data]);
     setParticipantSearch("");
+    setError("");
   };
 
   const addGuestToExistingCounter = async () => {
     const name = newPlayerName.trim();
     if (!name || !compteur?.id) return;
+    if (participants.some(
+      p => p.player_name.toLocaleLowerCase("fr") === name.toLocaleLowerCase("fr")
+    )) {
+      return setError("Ce joueur est déjà dans la partie.");
+    }
     const { data, error: insertError } = await supabase.from("compteurs_points_joueurs").insert({
       counter_id: compteur.id,
       participant_type: "new",
@@ -478,6 +485,7 @@ export default function CompteurPoints({ user, authUser }) {
     if (insertError) return setError(insertError.message);
     await persistScores([...participants, data]);
     setNewPlayerName("");
+    setError("");
   };
 
   const archiveCounter = async () => {
@@ -593,10 +601,35 @@ export default function CompteurPoints({ user, authUser }) {
                   <span className="inline-flex items-center gap-1.5"><MapPin size={15}/>{compteur.lieu}</span>
                   <span className="inline-flex items-center gap-1.5"><CalendarDays size={15}/>{dateLocale(compteur.date_partie)}</span>
                   <span className="inline-flex items-center gap-1.5"><Clock3 size={15}/>{String(compteur.heure_partie || "").slice(0,5)}</span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Users size={15}/>
+                    {participants.length} participant{participants.length > 1 ? "s" : ""}
+                  </span>
                 </div>
               </div>
             </div>
-            <button onClick={() => { setArchiveDate(nowDate()); setArchiveTime(nowTime()); setShowArchiveConfirm(true); }} disabled={saving} className="inline-flex items-center justify-center gap-2 rounded-xl bg-white text-indigo-950 px-5 py-3 font-black shadow-lg hover:-translate-y-0.5 transition disabled:opacity-60"><Archive size={18}/>{saving ? "Archivage…" : "Terminer et archiver"}</button>
+            <div className="flex flex-col sm:flex-row gap-2 w-full md:w-auto">
+              <button
+                onClick={() => setShowParticipantsModal(true)}
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/30 bg-white/10 text-white px-5 py-3 font-bold hover:bg-white/20 transition"
+              >
+                <Users size={18}/>
+                Gérer les joueurs
+              </button>
+
+              <button
+                onClick={() => {
+                  setArchiveDate(nowDate());
+                  setArchiveTime(nowTime());
+                  setShowArchiveConfirm(true);
+                }}
+                disabled={saving}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-white text-indigo-950 px-5 py-3 font-black shadow-lg hover:-translate-y-0.5 transition disabled:opacity-60"
+              >
+                <Archive size={18}/>
+                {saving ? "Archivage…" : "Terminer et archiver"}
+              </button>
+            </div>
           </div>
         </div>
 
@@ -622,10 +655,162 @@ export default function CompteurPoints({ user, authUser }) {
           </div>
         )}
 
-        <div className="mt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div><h2 className="text-xl font-black text-gray-900">Joueurs</h2><p className="text-sm text-gray-500">Touchez les boutons pour ajuster les scores, ou modifiez directement le nombre.</p></div>
-          <span className="rounded-full bg-purple-100 text-purple-800 px-3 py-1.5 text-sm font-bold">{participants.length} participant{participants.length > 1 ? "s" : ""}</span>
-        </div>
+
+        {/* MODALE DE GESTION DES JOUEURS */}
+        {showParticipantsModal && (
+          <div className="fixed inset-0 z-[130] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-3xl bg-white shadow-2xl">
+
+              {/* En-tête */}
+              <div className="bg-gradient-to-br from-indigo-950 via-indigo-900 to-purple-950 text-white p-5 rounded-t-3xl">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-11 h-11 rounded-xl bg-white/10 flex items-center justify-center">
+                      <Users size={22} />
+                    </div>
+                    <div>
+                      <h2 className="text-xl font-black">Gérer les joueurs</h2>
+                      <p className="text-sm text-indigo-200">
+                        {participants.length} participant{participants.length > 1 ? "s" : ""} dans la partie
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => setShowParticipantsModal(false)}
+                    className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center"
+                  >
+                    <X size={19} />
+                  </button>
+                </div>
+              </div>
+
+              <div className="p-5 space-y-5">
+
+                {/* Joueurs déjà présents */}
+                <section className="rounded-2xl border border-gray-200 p-4">
+                  <h3 className="font-black text-gray-900 flex items-center gap-2 mb-3">
+                    <Users size={18} className="text-indigo-700" />
+                    Participants actuels
+                  </h3>
+
+                  {participants.length === 0 ? (
+                    <p className="text-sm text-gray-500">
+                      Aucun joueur dans cette partie.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {participants.map(p => (
+                        <div
+                          key={p.id}
+                          className="flex items-center justify-between gap-3 rounded-xl bg-gray-50 px-3 py-2"
+                        >
+                          <span className="font-semibold text-gray-800">
+                            {p.player_name}
+                          </span>
+                          <button
+                            onClick={() => removePlayer(p.id)}
+                            className="w-9 h-9 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 flex items-center justify-center"
+                            title="Retirer ce joueur"
+                          >
+                            <X size={17} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+
+                {/* Ajouter un joueur existant */}
+                <section className="rounded-2xl border border-indigo-100 bg-indigo-50/40 p-4">
+                  <h3 className="font-black text-gray-900 flex items-center gap-2 mb-1">
+                    <UserRound size={19} className="text-indigo-700" />
+                    Ajouter un joueur existant
+                  </h3>
+                  <p className="text-xs text-gray-500 mb-3">
+                    Utilisateurs avec compte ou joueurs sans compte déjà enregistrés.
+                  </p>
+
+                  <div className="relative">
+                    <Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                    <input
+                      value={participantSearch}
+                      onChange={e => setParticipantSearch(e.target.value)}
+                      placeholder="Rechercher un joueur..."
+                      className="w-full rounded-xl border border-gray-200 bg-white pl-10 pr-3 py-3 outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+
+                  <div className="mt-2 max-h-48 overflow-y-auto space-y-1">
+                    {participantsFiltres.map(p => (
+                      <button
+                        key={`${p.type}-${p.id}`}
+                        onClick={() => addPlayerToExistingCounter(p)}
+                        className="w-full flex items-center justify-between gap-3 rounded-xl bg-white border border-transparent hover:border-indigo-200 hover:bg-indigo-50 px-3 py-2.5 text-left"
+                      >
+                        <span className="flex items-center gap-2 text-sm font-semibold text-gray-800">
+                          {p.type === "user" ? (
+                            <UserRound size={17} className="text-indigo-600" />
+                          ) : (
+                            <UserRoundPlus size={17} className="text-purple-600" />
+                          )}
+                          {p.nom}
+                        </span>
+                        <Plus size={17} className="text-indigo-600" />
+                      </button>
+                    ))}
+
+                    {participantsFiltres.length === 0 && (
+                      <p className="text-sm text-gray-400 text-center py-3">
+                        Aucun joueur disponible.
+                      </p>
+                    )}
+                  </div>
+                </section>
+
+                {/* Créer un joueur sans compte */}
+                <section className="rounded-2xl border border-purple-100 bg-purple-50/40 p-4">
+                  <h3 className="font-black text-gray-900 flex items-center gap-2 mb-1">
+                    <UserRoundPlus size={19} className="text-purple-700" />
+                    Nouveau joueur sans compte
+                  </h3>
+                  <p className="text-xs text-gray-500 mb-3">
+                    Ajouter une personne qui ne possède pas de compte sur l'application.
+                  </p>
+
+                  <div className="flex gap-2">
+                    <input
+                      value={newPlayerName}
+                      onChange={e => setNewPlayerName(e.target.value)}
+                      onKeyDown={e => e.key === "Enter" && addGuestToExistingCounter()}
+                      placeholder="Nom du joueur"
+                      className="min-w-0 flex-1 rounded-xl border border-gray-200 bg-white px-3 py-3 outline-none focus:ring-2 focus:ring-purple-500"
+                    />
+                    <button
+                      onClick={addGuestToExistingCounter}
+                      disabled={!newPlayerName.trim()}
+                      className="rounded-xl bg-purple-700 hover:bg-purple-800 text-white px-4 font-bold disabled:opacity-40"
+                    >
+                      <Plus size={19} />
+                    </button>
+                  </div>
+                </section>
+
+                {error && (
+                  <div className="rounded-xl bg-red-50 border border-red-200 text-red-700 p-3 text-sm">
+                    {error}
+                  </div>
+                )}
+
+                <button
+                  onClick={() => setShowParticipantsModal(false)}
+                  className="w-full rounded-xl bg-gradient-to-r from-indigo-700 to-purple-700 text-white px-5 py-3 font-black shadow-lg hover:opacity-90"
+                >
+                  Terminer
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 mt-4">
           {participants.map((p, index) => (
@@ -764,21 +949,6 @@ export default function CompteurPoints({ user, authUser }) {
               </button>
             </div>
           ))}
-        </div>
-
-        <div className="mt-6 grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div className="rounded-2xl bg-white border border-gray-200 p-4">
-            <div className="flex items-center gap-2 font-black text-gray-900 mb-3"><UserPlus size={18}/> Ajouter un joueur existant</div>
-            <input value={participantSearch} onChange={e => setParticipantSearch(e.target.value)} placeholder="Rechercher un utilisateur ou joueur…" className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-3 outline-none focus:ring-2 focus:ring-purple-500" />
-            <div className="mt-2 max-h-48 overflow-y-auto divide-y divide-gray-100">
-              {participantsFiltres.map(p => <button key={`${p.type}-${p.id}`} onClick={() => addPlayerToExistingCounter(p)} className="w-full flex items-center justify-between py-2.5 px-2 text-left hover:bg-purple-50 rounded-lg"><span className="font-semibold text-gray-800">{p.nom}</span><Plus size={17} className="text-purple-600"/></button>)}
-              {participantsFiltres.length === 0 && <p className="text-sm text-gray-400 py-3">Aucun joueur disponible.</p>}
-            </div>
-          </div>
-          <div className="rounded-2xl bg-white border border-gray-200 p-4">
-            <div className="flex items-center gap-2 font-black text-gray-900 mb-3"><Users size={18}/> Créer un joueur sans compte</div>
-            <div className="flex gap-2"><input value={newPlayerName} onChange={e => setNewPlayerName(e.target.value)} onKeyDown={e => e.key === "Enter" && addGuestToExistingCounter()} placeholder="Nom du joueur" className="min-w-0 flex-1 rounded-xl border border-gray-200 px-3 py-3 outline-none focus:ring-2 focus:ring-purple-500"/><button onClick={addGuestToExistingCounter} disabled={!newPlayerName.trim()} className="rounded-xl bg-purple-700 text-white px-4 font-bold disabled:opacity-40"><Plus size={18}/></button></div>
-          </div>
         </div>
       </div>
     );
