@@ -1168,22 +1168,24 @@ export default function CompteurPoints({ user, authUser }) {
                   compact ? "gap-0.5" : "items-start gap-3"
                 }`}>
                   <div className="min-w-0 flex-1">
-                    <div className={`uppercase tracking-wider text-gray-500 font-bold ${
+                    <div className={`uppercase tracking-wider text-white-500 font-bold ${
                       compact ? "text-[9px] sm:text-xs" : "text-xs tracking-widest"
                     }`}>
                       {p.is_first_player && (
-                        <span className="inline-flex items-center gap-1 mt-1 mb-1 rounded-full bg-amber-400 text-amber-950 px-2 py-1 text-[10px] font-black uppercase tracking-wide">
-                          🎲 
+                        <span className="inline-flex items-center gap-1 mt-1 mb-1 rounded-full bg-green-400 text-amber-950 px-2 py-1 text-[10px] font-black uppercase tracking-wide">
+                          <Dices size={12} />
+                          1er joueur
                         </span>
                       )}
-                      {p.is_winner ? (
+
+                      {p.is_winner && (
                         <span className="inline-flex items-center gap-1 mt-1 rounded-full bg-yellow-400 text-yellow-950 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide">
                           <Crown size={12} />
-                          Joueur {index + 1}
+                          Vainqueur désigné
                         </span>
-                      ) : (
-                        `Joueur ${index + 1}`
                       )}
+
+                      {!p.is_winner && `Joueur ${index + 1}`}
                     </div>
 
                     <h3 className={`font-black text-gray-900 truncate ${
