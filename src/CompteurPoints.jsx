@@ -42,36 +42,42 @@ const getPlayerRanking = (players) => {
     return Number.isFinite(score) ? score : 0;
   };
 
-  // Séparer les vainqueurs désignés des autres joueurs.
-  const winners = players
-    .filter(p => p.is_winner)
-    .sort((a, b) => {
-      const difference = getScore(b) - getScore(a);
-      return difference || (a.sort_order ?? 0) - (b.sort_order ?? 0);
-    });
+  const sortGroup = (group) => [...group].sort((a, b) => {
+    const difference = getScore(b) - getScore(a);
+    return difference || (a.sort_order ?? 0) - (b.sort_order ?? 0);
+  });
 
-  const others = players
-    .filter(p => !p.is_winner)
-    .sort((a, b) => {
-      const difference = getScore(b) - getScore(a);
-      return difference || (a.sort_order ?? 0) - (b.sort_order ?? 0);
-    });
+  // Deux groupes distincts : vainqueurs puis autres joueurs.
+  const winners = sortGroup(players.filter(p => p.is_winner));
+  const others = sortGroup(players.filter(p => !p.is_winner));
 
-  // Les vainqueurs sont toujours affichés avant les autres.
   const ordered = [...winners, ...others];
-
   const ranks = new Map();
 
   let previousScore = null;
   let rank = 0;
 
-  ordered.forEach((player, index) => {
+  // Classement des vainqueurs.
+  winners.forEach((player, index) => {
     const score = getScore(player);
 
-    if (index === 0) {
-      rank = 1;
-    } else if (score !== previousScore) {
+    if (index === 0 || score !== previousScore) {
       rank = index + 1;
+    }
+
+    ranks.set(player.id, rank);
+    previousScore = score;
+  });
+
+  // Classement des autres joueurs.
+  // Ils commencent après le nombre de vainqueurs désignés.
+  previousScore = null;
+
+  others.forEach((player, index) => {
+    const score = getScore(player);
+
+    if (index === 0 || score !== previousScore) {
+      rank = winners.length + index + 1;
     }
 
     ranks.set(player.id, rank);
@@ -428,13 +434,11 @@ export default function CompteurPoints({ user, authUser }) {
   };
 
   const toggleWinner = async (playerId) => {
-    const selected = participants.find(p => p.id === playerId);
-    if (!selected) return;
-
-    const next = participants.map(p => ({
-      ...p,
-      is_winner: p.id === playerId ? !p.is_winner : false,
-    }));
+    const next = participants.map(p =>
+      p.id === playerId
+        ? { ...p, is_winner: !p.is_winner }
+        : p
+    );
 
     await persistScores(next);
   };
@@ -1103,7 +1107,7 @@ export default function CompteurPoints({ user, authUser }) {
             ? "grid-cols-2 sm:grid-cols-2 xl:grid-cols-3 gap-2 sm:gap-4"
             : "grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4"
         } mt-4`}>
-          {participants.map((p, index) => {
+          {getPlayerRanking(participants).ordered.map((p, index) => {
             const compact = participants.length >= 4;
 
             return (
@@ -1127,7 +1131,7 @@ export default function CompteurPoints({ user, authUser }) {
                     <div className={`uppercase tracking-wider text-gray-500 font-bold ${
                       compact ? "text-[9px] sm:text-xs" : "text-xs tracking-widest"
                     }`}>
-                      {p.is_winner ? "🏆" : `Joueur ${index + 1}`}
+                      {p.is_winner ? `🏆 Joueur ${index + 1}` : `Joueur ${index + 1}`}
                     </div>
 
                     <h3 className={`font-black text-gray-900 truncate ${
