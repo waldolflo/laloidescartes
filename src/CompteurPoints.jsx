@@ -84,14 +84,14 @@ export default function CompteurPoints({ user, authUser }) {
   const [heurePartie, setHeurePartie] = useState(nowTime());
   const [participantSearch, setParticipantSearch] = useState("");
   const [newPlayerName, setNewPlayerName] = useState("");
-  const [customPoints, setCustomPoints] = useState("0");
+  const [customPoints, setCustomPoints] = useState({});
   const [showParticipantsModal, setShowParticipantsModal] = useState(false);
 
   const fetchCompteurs = useCallback(async () => {
     if (!currentUser?.id) return;
     const { data, error: fetchError } = await supabase
       .from("compteurs_points")
-      .select("id, game_name, lieu, date_partie, heure_partie, created_at, partie_id")
+      .select("id, jeu_id, game_name, lieu, date_partie, heure_partie, created_at, partie_id")
       .eq("user_id", currentUser.id)
       .eq("status", "active")
       .order("updated_at", { ascending: false });
@@ -184,7 +184,10 @@ export default function CompteurPoints({ user, authUser }) {
   }, [currentUser?.id]);
 
   useEffect(() => {
-    if (!currentUser?.id) return;
+    if (!currentUser?.id) {
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
     (async () => {
       setLoading(true);
@@ -490,6 +493,11 @@ export default function CompteurPoints({ user, authUser }) {
 
   const archiveCounter = async () => {
     if (!compteur || saving) return;
+
+    if (!participants.length) {
+      setError("Impossible d'archiver une partie sans participant.");
+      return;
+    }
     setSaving(true);
     setError("");
     try {
@@ -887,56 +895,51 @@ export default function CompteurPoints({ user, authUser }) {
                 </button>
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
-                {[-5, 5, 10].map(v => (
-                  <button
-                    key={v}
-                    onClick={() => changeScore(p.id, v)}
-                    className={`rounded-xl py-2 text-sm font-bold transition ${
-                      v < 0
-                        ? "bg-white/70 text-red-600 hover:bg-white"
-                        : "bg-white/70 text-emerald-700 hover:bg-white"
-                    }`}
-                  >
-                    {v > 0 ? `+${v}` : v}
-                  </button>
-                ))}
-              </div>
-
               <div className="mt-4 flex gap-2">
                 <input
                   type="number"
                   min="0"
-                  value={customPoints}
-                  onChange={e => setCustomPoints(e.target.value)}
+                  value={customPoints[p.id] ?? "0"}
+                  onChange={e => setCustomPoints(prev => ({
+                    ...prev,
+                    [p.id]: e.target.value
+                  }))}
                   placeholder="Valeur"
                   className="min-w-0 w-full rounded-xl border border-gray-300/50 bg-white/70 px-3 py-2 text-center font-bold text-gray-800 outline-none focus:ring-2 focus:ring-indigo-400"
                 />
 
                 <button
                   onClick={() => {
-                    const value = Number(customPoints);
+                    const value = Number(customPoints[p.id] ?? 0);
                     if (Number.isFinite(value) && value > 0) {
                       changeScore(p.id, value);
+                      setCustomPoints(prev => ({ ...prev, [p.id]: "0" }));
                     }
                   }}
-                  disabled={!customPoints || Number(customPoints) <= 0}
+                  disabled={
+                    !Number.isFinite(Number(customPoints[p.id] ?? 0)) ||
+                    Number(customPoints[p.id] ?? 0) <= 0
+                  }
                   className="flex-1 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-2 font-bold text-sm disabled:opacity-40"
                 >
-                  + Ajouter
+                  + 
                 </button>
 
                 <button
                   onClick={() => {
-                    const value = Number(customPoints);
+                    const value = Number(customPoints[p.id] ?? 0);
                     if (Number.isFinite(value) && value > 0) {
                       changeScore(p.id, -value);
+                      setCustomPoints(prev => ({ ...prev, [p.id]: "0" }));
                     }
                   }}
-                  disabled={!customPoints || Number(customPoints) <= 0}
+                  disabled={
+                    !Number.isFinite(Number(customPoints[p.id] ?? 0)) ||
+                    Number(customPoints[p.id] ?? 0) <= 0
+                  }
                   className="flex-1 rounded-xl bg-red-600 hover:bg-red-700 text-white px-3 py-2 font-bold text-sm disabled:opacity-40"
                 >
-                  − Retirer
+                  − 
                 </button>
               </div>
 
@@ -1012,10 +1015,100 @@ export default function CompteurPoints({ user, authUser }) {
       ) : (
         <div className="mt-6">
           <div className="flex items-center justify-between gap-3 mb-3"><h2 className="text-xl font-black text-gray-900">Compteurs en cours</h2><span className="text-sm text-gray-500">{compteurs.length} actif{compteurs.length > 1 ? "s" : ""}</span></div>
-          {compteurs.length === 0 ? <div className="rounded-3xl border border-dashed border-gray-300 bg-white p-10 text-center"><div className="w-14 h-14 rounded-2xl bg-purple-100 text-purple-700 flex items-center justify-center mx-auto"><Trophy size={26}/></div><h3 className="mt-4 text-lg font-black text-gray-900">Aucun compteur en cours</h3><p className="text-sm text-gray-500 mt-1">Créez un compteur pour commencer à suivre les scores.</p><button onClick={() => { resetCreation(); setShowCreation(true); }} className="mt-4 rounded-xl bg-purple-700 text-white px-5 py-3 font-bold">Créer un compteur de points</button></div> : <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">{compteurs.map(c => <button key={c.id} onClick={() => navigate(`/compteur-points?id=${c.id}`)} className="text-left bg-white rounded-2xl border border-gray-200 p-5 shadow-sm hover:shadow-lg hover:border-purple-300 transition"><div className="flex items-center justify-between"><span className="text-xs uppercase tracking-widest text-purple-600 font-black">En cours</span><ChevronDown size={18} className="-rotate-90 text-gray-400"/></div><h3 className="text-xl font-black text-gray-900 mt-3">{c.game_name}</h3><div className="text-sm text-gray-500 mt-2 space-y-1"><div className="flex items-center gap-2"><MapPin size={14}/>{c.lieu}</div><div className="flex items-center gap-2"><CalendarDays size={14}/>{dateLocale(c.date_partie)}</div></div></button>)}</div>}
+          {compteurs.length === 0 ? (
+            <div className="rounded-3xl border border-dashed border-gray-300 bg-white p-10 text-center">
+              <div className="w-14 h-14 rounded-2xl bg-purple-100 text-purple-700 flex items-center justify-center mx-auto">
+                <Trophy size={26}/>
+              </div>
+              <h3 className="mt-4 text-lg font-black text-gray-900">
+                Aucun compteur en cours
+              </h3>
+              <p className="text-sm text-gray-500 mt-1">
+                Créez un compteur pour commencer à suivre les scores.
+              </p>
+              <button
+                onClick={() => {
+                  resetCreation();
+                  setShowCreation(true);
+                }}
+                className="mt-4 rounded-xl bg-purple-700 text-white px-5 py-3 font-bold"
+              >
+                Créer un compteur de points
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+              {compteurs.map(c => {
+                const couverture = jeux.find(
+                  j => String(j.id) === String(c.jeu_id)
+                )?.couverture_url;
+
+                return (
+                  <button
+                    key={c.id}
+                    onClick={() => navigate(`/compteur-points?id=${c.id}`)}
+                    className="text-left bg-white rounded-2xl border border-gray-200 p-4 shadow-sm hover:shadow-lg hover:border-purple-300 transition"
+                  >
+                    <div className="flex items-center gap-4">
+                      <div className="w-20 h-24 flex-shrink-0 rounded-xl overflow-hidden bg-purple-50">
+                        {couverture ? (
+                          <img
+                            src={couverture}
+                            alt={c.game_name}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-purple-300">
+                            <Dices size={30}/>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs uppercase tracking-widest text-purple-600 font-black">
+                            En cours
+                          </span>
+                          <ChevronDown
+                            size={18}
+                            className="-rotate-90 text-gray-400"
+                          />
+                        </div>
+
+                        <h3 className="text-lg font-black text-gray-900 mt-2 truncate">
+                          {c.game_name}
+                        </h3>
+
+                        <div className="text-sm text-gray-500 mt-2 space-y-1">
+                          <div className="flex items-center gap-2">
+                            <MapPin size={14}/>
+                            <span className="truncate">{c.lieu}</span>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <CalendarDays size={14}/>
+                            {dateLocale(c.date_partie)}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="mt-6">
+            <Link
+              to="/outils"
+              className="inline-flex items-center gap-2 text-sm font-semibold text-gray-500 hover:text-purple-700"
+            >
+              <ArrowLeft size={16}/>
+              Retour aux outils
+            </Link>
+          </div>
         </div>
       )}
-      <div className="mt-6"><Link to="/outils" className="inline-flex items-center gap-2 text-sm font-semibold text-gray-500 hover:text-purple-700"><ArrowLeft size={16}/> Retour aux outils</Link></div>
     </div>
   );
 }
