@@ -723,104 +723,72 @@ export default function Statistiques({ user }) {
       ======================================================== */}
 
       <section
-          className={`relative max-w-[1600px] mx-auto overflow-hidden rounded-[2rem] shadow-2xl bg-gradient-to-br ${couleurStatistiques}`}
-        >
+        className={`relative max-w-[1600px] mx-auto overflow-hidden rounded-3xl shadow-2xl bg-gradient-to-br ${couleurStatistiques}`}
+      >
+        {/* Décor */}
+        <div className="absolute inset-0 overflow-hidden pointer-events-none">
+          <img
+            src="https://laloidescartes.vercel.app/logo_loidc_Complet_250.png"
+            alt=""
+            className="absolute -right-20 top-1/4 w-[420px] opacity-[0.035] rotate-[-12deg]"
+          />
 
-          {/* Décor */}
+          <div className="absolute -top-40 -left-40 w-[500px] h-[500px] rounded-full bg-purple-500/20 blur-3xl" />
+          <div className="absolute top-1/3 -right-40 w-[500px] h-[500px] rounded-full bg-indigo-500/20 blur-3xl" />
+          <div className="absolute -bottom-40 left-1/3 w-[500px] h-[500px] rounded-full bg-fuchsia-500/10 blur-3xl" />
+        </div>
 
-          <div className="absolute inset-0 overflow-hidden pointer-events-none">
+        <div className="relative px-5 py-5 md:px-8 md:py-6">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-5">
 
-            <img
-              src="https://laloidescartes.vercel.app/logo_loidc_Complet_250.png"
-              alt=""
-              className="absolute -right-24 top-1/4 w-[500px] opacity-[0.035] rotate-[-12deg]"
-            />
+            {/* Logo */}
+            <div className="flex-shrink-0 flex justify-center">
+              <div className="bg-white rounded-2xl px-4 py-2.5 shadow-xl">
+                <img
+                  src="https://laloidescartes.vercel.app/logo_loidc_Complet_250.png"
+                  alt="La Loi des Cartes"
+                  className="h-16 md:h-20 w-auto object-contain"
+                />
+              </div>
+            </div>
 
-            <div className="absolute -top-40 -left-40 w-[500px] h-[500px] rounded-full bg-purple-500/20 blur-3xl" />
-
-            <div className="absolute top-1/3 -right-40 w-[500px] h-[500px] rounded-full bg-indigo-500/20 blur-3xl" />
-
-            <div className="absolute -bottom-40 left-1/3 w-[500px] h-[500px] rounded-full bg-fuchsia-500/10 blur-3xl" />
-
-          </div>
-
-          <div className="relative px-5 py-7 md:px-10 md:py-9">
-
-            <div className="flex flex-col lg:flex-row lg:items-center gap-6">
-
-              {/* Logo */}
-
-              <div className="flex-shrink-0 flex justify-center lg:justify-start">
-
-                <div className="bg-white rounded-2xl px-5 py-3 shadow-2xl">
-
-                  <img
-                    src="https://laloidescartes.vercel.app/logo_loidc_Complet_250.png"
-                    alt="La Loi des Cartes"
-                    className="h-20 md:h-24 w-auto object-contain"
-                  />
-
-                </div>
-
+            {/* Titre */}
+            <div className="flex-1 text-center sm:text-left min-w-0">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/20 text-purple-200 text-xs font-bold uppercase tracking-wider">
+                <BarChart3 size={15} />
+                La Loi des Cartes
               </div>
 
-              {/* Texte */}
+              <h1 className="mt-2 text-3xl md:text-4xl font-black text-white tracking-tight leading-tight">
+                STATISTIQUES
+                <span className="text-purple-300"> DU CLUB</span>
+              </h1>
 
-              <div className="flex-1 text-center lg:text-left">
+              <p className="mt-2 text-sm md:text-base text-purple-100">
+                Classements, parties jouées et jeux les plus populaires.
+              </p>
+            </div>
 
-                <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/10 border border-white/20 text-purple-200 text-xs md:text-sm font-bold uppercase tracking-[0.18em]">
-                  <BarChart3 size={16} />
-                  La Loi des Cartes
-                </div>
-
-                <h1 className="mt-3 text-4xl md:text-5xl font-black text-white tracking-tight leading-none">
-                  STATISTIQUES
-                  <span className="block text-purple-300">
-                    DU CLUB
-                  </span>
-                </h1>
-
-                <p className="mt-3 text-purple-100 text-base md:text-lg">
-                  Retrouvez les classements,
-                  les parties jouées et les
-                  jeux les plus populaires.
-                </p>
-
+            {/* Informations */}
+            <div className="flex flex-row sm:flex-col gap-2 justify-center flex-shrink-0">
+              <div className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-white text-indigo-900 font-black shadow-lg">
+                <Trophy size={19} />
+                <span className="whitespace-nowrap">
+                  {generalStats.totalParties} partie
+                  {generalStats.totalParties > 1 ? "s" : ""}
+                </span>
               </div>
 
-              {/* Statistiques */}
-
-              <div className="flex flex-col sm:flex-row lg:flex-col gap-3">
-
-                <div className="inline-flex items-center justify-center gap-3 px-5 py-3 rounded-xl bg-white text-indigo-900 font-black shadow-xl">
-
-                  <Trophy size={20} />
-
-                  <span>
-                    {generalStats.totalParties} partie
-                    {generalStats.totalParties > 1
-                      ? "s"
-                      : ""}
-                  </span>
-
-                </div>
-
-                <div className="inline-flex items-center justify-center gap-3 px-5 py-3 rounded-xl bg-white/10 border border-white/20 text-white font-bold">
-
-                  <MapPin size={19} />
-
-                  <span className="truncate max-w-[180px]">
-                    {selectedLieu}
-                  </span>
-
-                </div>
-
+              <div className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-white/10 border border-white/20 text-white font-bold">
+                <MapPin size={18} />
+                <span className="truncate max-w-[150px]">
+                  {selectedLieu}
+                </span>
               </div>
-
             </div>
 
           </div>
-
+        </div>
       </section>
 
       {/* ========================================================
