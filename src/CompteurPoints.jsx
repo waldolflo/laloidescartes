@@ -1043,24 +1043,65 @@ export default function CompteurPoints({ user, authUser }) {
                       {participants.map(p => (
                         <div
                           key={p.id}
-                          className="flex items-center justify-between gap-3 rounded-xl bg-gray-50 px-3 py-2"
+                          className="flex items-center gap-2 rounded-xl bg-gray-50 px-3 py-2"
                         >
                           {p.participant_type === "user" ? (
                             <UserRound size={17} className="text-indigo-600 flex-shrink-0" />
                           ) : (
                             <UserRoundPlus size={17} className="text-purple-600 flex-shrink-0" />
                           )}
-                          
-                          <span className="font-semibold text-gray-800">
+
+                          <span className="font-semibold text-gray-800 min-w-0 flex-1 truncate">
                             {p.player_name}
                           </span>
-                          <button
-                            onClick={() => removePlayer(p.id)}
-                            className="w-9 h-9 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 flex items-center justify-center"
-                            title="Retirer ce joueur"
-                          >
-                            <X size={17} />
-                          </button>
+
+                          <div className="flex items-center gap-1 flex-shrink-0">
+                            {/* Remettre le score à zéro */}
+                            <button
+                              onClick={() => resetScore(p.id)}
+                              className="w-9 h-9 rounded-lg bg-white hover:bg-indigo-50 text-gray-600 hover:text-indigo-700 flex items-center justify-center"
+                              title="Remettre le score à zéro"
+                            >
+                              <RotateCcw size={17} />
+                            </button>
+
+                            {/* Changer la couleur */}
+                            <label
+                              className="w-9 h-9 rounded-lg bg-white hover:bg-indigo-50 flex items-center justify-center cursor-pointer"
+                              title="Choisir la couleur du joueur"
+                            >
+                              <input
+                                type="color"
+                                value={p.card_color || "#FFFFFF"}
+                                onChange={e => changePlayerColor(p.id, e.target.value)}
+                                className="absolute opacity-0 w-0 h-0"
+                              />
+                              <Palette size={17} className="text-gray-700" />
+                            </label>
+
+                            {/* Vainqueur désigné */}
+                            <button
+                              onClick={() => toggleWinner(p.id)}
+                              disabled={saving}
+                              className={`w-9 h-9 rounded-lg flex items-center justify-center transition ${
+                                p.is_winner
+                                  ? "bg-yellow-400 text-yellow-950 ring-2 ring-yellow-500"
+                                  : "bg-white text-gray-500 hover:bg-yellow-100 hover:text-yellow-700"
+                              }`}
+                              title={p.is_winner ? "Retirer le titre de vainqueur" : "Désigner comme vainqueur"}
+                            >
+                              <Trophy size={17} />
+                            </button>
+
+                            {/* Supprimer */}
+                            <button
+                              onClick={() => removePlayer(p.id)}
+                              className="w-9 h-9 rounded-lg text-gray-500 hover:text-red-600 hover:bg-red-50 flex items-center justify-center"
+                              title="Retirer ce joueur"
+                            >
+                              <X size={17} />
+                            </button>
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -1190,31 +1231,34 @@ export default function CompteurPoints({ user, authUser }) {
                   compact ? "gap-0.5" : "items-start gap-3"
                 }`}>
                   <div className="min-w-0 flex-1">
-                    <div className={`uppercase tracking-wider text-white-500 font-bold ${
-                      compact ? "text-[9px] sm:text-xs" : "text-xs tracking-widest"
-                    }`}>
-                      <span className="inline-flex items-center gap-1 mt-1 rounded-full bg-blue-400 text-amber-950 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide">{`J${index + 1}`}</span>
+                    <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                      <span className="inline-flex items-center justify-center h-6 min-w-8 px-2 rounded-full bg-blue-500 text-white text-xs font-black">
+                        {`J${index + 1}`}
+                      </span>
+
                       {p.is_first_player && (
-                        <span className="inline-flex items-center gap-1 mt-1 rounded-full bg-green-400 text-amber-950 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide">
-                          <Dices size={12} />
-                          
+                        <span
+                          title="Premier joueur"
+                          className="inline-flex items-center justify-center h-6 w-8 rounded-full bg-green-400 text-green-950"
+                        >
+                          <Dices size={14} />
                         </span>
                       )}
 
                       {p.is_winner && (
-                        <span className="inline-flex items-center gap-1 mt-1 rounded-full bg-yellow-400 text-yellow-950 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide">
-                          <Crown size={12} />
-                          
+                        <span
+                          title="Vainqueur désigné"
+                          className="inline-flex items-center justify-center h-6 w-8 rounded-full bg-yellow-400 text-yellow-950"
+                        >
+                          <Crown size={14} />
                         </span>
                       )}
-
-            
                     </div>
 
                     <h3 className={`font-black text-gray-900 truncate ${
                       compact
-                        ? "text-[13px] sm:text-xl mt-0.5"
-                        : "text-xl mt-1"
+                        ? "text-base sm:text-2xl mt-1"
+                        : "text-2xl sm:text-3xl mt-1"
                     }`}>
                       {p.player_name}
                     </h3>
@@ -1393,78 +1437,28 @@ export default function CompteurPoints({ user, authUser }) {
               <div className="flex items-center justify-between gap-3"><div><h3 className="text-lg font-black text-gray-900">Participants</h3><p className="text-sm text-gray-500">{participants.length} joueur{participants.length > 1 ? "s" : ""} sélectionné{participants.length > 1 ? "s" : ""}</p></div></div>
               {participants.length > 0 && (
                 <div className="flex flex-wrap gap-2 mt-3">
-                  {participants.map(p => (
+                  {participants.map((p, index) => (
                     <div
-                      key={p.id}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-black/10 px-3 py-2"
-                      style={{
-                        backgroundColor: p.card_color || "#FFFFFF"
-                      }}
+                      key={`${p.participant_type}-${p.participant_id ?? p.player_name}-${index}`}
+                      className="flex items-center gap-2 rounded-xl border border-black/10 px-3 py-2"
                     >
-                      <div className="flex items-center gap-2 min-w-0 flex-1">
-                        {p.participant_type === "user" ? (
-                          <UserRound size={17} className="text-indigo-600 flex-shrink-0" />
-                        ) : (
-                          <UserRoundPlus size={17} className="text-purple-600 flex-shrink-0" />
-                        )}
+                      {p.participant_type === "user" ? (
+                        <UserRound size={17} className="text-indigo-600 flex-shrink-0" />
+                      ) : (
+                        <UserRoundPlus size={17} className="text-purple-600 flex-shrink-0" />
+                      )}
 
-                        <span className="font-semibold text-gray-800 truncate">
-                          {p.player_name}
-                        </span>
-                      </div>
+                      <span className="font-semibold text-gray-800 truncate">
+                        {p.player_name}
+                      </span>
 
-                      <div className="flex items-center gap-1 flex-shrink-0">
-
-                        {/* Remettre à zéro */}
-                        <button
-                          onClick={() => resetScore(p.id)}
-                          className="w-9 h-9 rounded-lg bg-white/70 hover:bg-white text-gray-600 hover:text-indigo-700 flex items-center justify-center shadow-sm"
-                          title="Remettre le score à zéro"
-                          aria-label={`Remettre le score de ${p.player_name} à zéro`}
-                        >
-                          <RotateCcw size={17} />
-                        </button>
-
-                        {/* Changer la couleur */}
-                        <label
-                          className="w-9 h-9 rounded-lg bg-white/70 hover:bg-white flex items-center justify-center cursor-pointer shadow-sm"
-                          title="Choisir la couleur du joueur"
-                        >
-                          <input
-                            type="color"
-                            value={p.card_color || "#FFFFFF"}
-                            onChange={e => changePlayerColor(p.id, e.target.value)}
-                            className="absolute opacity-0 w-0 h-0"
-                          />
-                          <Palette size={17} className="text-gray-700" />
-                        </label>
-
-                        {/* Vainqueur */}
-                        <button
-                          onClick={() => toggleWinner(p.id)}
-                          disabled={saving}
-                          className={`w-9 h-9 rounded-lg flex items-center justify-center shadow-sm transition ${
-                            p.is_winner
-                              ? "bg-yellow-400 text-yellow-950 ring-2 ring-yellow-500"
-                              : "bg-white/70 text-gray-500 hover:bg-yellow-100 hover:text-yellow-700"
-                          }`}
-                          title={p.is_winner ? "Retirer le titre de vainqueur" : "Désigner comme vainqueur"}
-                          aria-label={p.is_winner ? `Retirer ${p.player_name} des vainqueurs` : `Désigner ${p.player_name} comme vainqueur`}
-                        >
-                          <Trophy size={17} />
-                        </button>
-
-                        {/* Supprimer */}
-                        <button
-                          onClick={() => removePlayer(p.id)}
-                          className="w-9 h-9 rounded-lg text-gray-500 hover:text-red-600 hover:bg-white/70 flex items-center justify-center"
-                          title="Retirer ce joueur"
-                          aria-label={`Retirer ${p.player_name}`}
-                        >
-                          <X size={17} />
-                        </button>
-
-                      </div>
+                      <button
+                        onClick={() => setParticipants(prev => prev.filter((_, i) => i !== index))}
+                        className="ml-auto w-8 h-8 rounded-lg text-gray-400 hover:text-red-600 hover:bg-white flex items-center justify-center"
+                        title="Retirer ce joueur"
+                      >
+                        <X size={17} />
+                      </button>
                     </div>
                   ))}
                 </div>
