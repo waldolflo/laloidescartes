@@ -10,16 +10,16 @@ import {
 const LIEU_DEFAUT = "La loi des cartes";
 
 const PLAYER_COLORS = [
-  "#ff0303", // Rose
-  "#ff9900", // Orange
-  "#ffcc00", // Jaune
-  "#00ff59", // Vert
-  "#00ffdd", // Turquoise
-  "#006eff", // Bleu
-  "#7700ff", // Indigo
-  "#b700ff", // Violet
-  "#ea00ff", // Mauve
-  "#ff0090", // Rose clair
+  "#ff2828", // Rose
+  "#faaf3e", // Orange
+  "#ffd634", // Jaune
+  "#00ce2d", // Vert
+  "#00c9ae", // Turquoise
+  "#005ed8", // Bleu
+  "#6700dd", // Indigo
+  "#9300ce", // Violet
+  "#ad00bd", // Mauve
+  "#c90072", // Rose clair
 ];
 
 const randomPlayerColor = () =>
