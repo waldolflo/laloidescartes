@@ -1172,7 +1172,7 @@ export default function CompteurPoints({ user, authUser }) {
                       compact ? "text-[9px] sm:text-xs" : "text-xs tracking-widest"
                     }`}>
                       {p.is_first_player && (
-                        <span className="inline-flex items-center gap-1 mt-1 mb-1 rounded-full bg-green-400 text-amber-950 px-2 py-1 text-[10px] font-black uppercase tracking-wide">
+                        <span className="inline-flex items-center gap-1 mt-1 rounded-full bg-green-400 text-amber-950 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide">
                           <Dices size={12} />
                           
                         </span>
