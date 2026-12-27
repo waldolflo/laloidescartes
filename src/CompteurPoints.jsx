@@ -1202,12 +1202,15 @@ export default function CompteurPoints({ user, authUser }) {
 
         
         <div className={`grid ${
-          participants.length >= 4
-            ? "grid-cols-2 sm:grid-cols-2 xl:grid-cols-3 gap-2 sm:gap-4"
-            : "grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4"
+          participants.length >= 8
+            ? "grid-cols-1 gap-1.5"
+            : participants.length >= 4
+              ? "grid-cols-2 sm:grid-cols-2 xl:grid-cols-3 gap-2 sm:gap-4"
+              : "grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4"
         } mt-4`}>
           {getPlayerRanking(participants).ordered.map((p, index) => {
             const compact = participants.length >= 4;
+            const inlineMode = participants.length >= 8;
 
             return (
               <div
@@ -1226,12 +1229,17 @@ export default function CompteurPoints({ user, authUser }) {
                   borderColor: p.card_color || "#E5E7EB",
                 }}
               >
+                
                 {/* NOM DU JOUEUR ET COMMANDES */}
-                <div className={`flex items-center justify-between ${
-                  compact ? "gap-0.5" : "items-start gap-3"
+                <div className={`flex items-center ${
+                  inlineMode ? "gap-2 min-w-0" : "justify-between"
                 }`}>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                  <div className={`min-w-0 ${
+                    inlineMode ? "flex items-center gap-2 flex-1" : "flex-1"
+                  }`}>
+                    <div className={`flex flex-wrap items-center gap-1.5 ${
+                      inlineMode ? "flex-shrink-0" : "mt-1"
+                    }`}>
                       <span className="inline-flex items-center justify-center h-6 min-w-8 px-2 rounded-full bg-blue-500 text-white text-xs font-black">
                         {`J${index + 1}`}
                       </span>
@@ -1256,25 +1264,102 @@ export default function CompteurPoints({ user, authUser }) {
                     </div>
 
                     <h3 className={`font-black text-gray-900 truncate ${
-                      compact
-                        ? "text-base sm:text-2xl mt-1"
-                        : "text-2xl sm:text-3xl mt-1"
+                      inlineMode
+                        ? "text-sm sm:text-base flex-1 min-w-0"
+                        : compact
+                          ? "text-base sm:text-2xl mt-1"
+                          : "text-2xl sm:text-3xl mt-1"
                     }`}>
                       {p.player_name}
                     </h3>
                   </div>
+
+                  {inlineMode && (
+                    <div className="flex items-center gap-1 flex-shrink-0">
+                      {/* AJOUT / RETRAIT DE POINTS PERSONNALISÉS */}
+                      <div className={`flex gap-1 sm:gap-2 ${
+                        compact ? "mt-1 sm:mt-4" : "mt-4"
+                      }`}>
+                        <input
+                          type="number"
+                          min="0"
+                          value={customPoints[p.id] ?? "0"}
+                          onChange={e => setCustomPoints(prev => ({
+                            ...prev,
+                            [p.id]: e.target.value
+                          }))}
+                          placeholder="Valeur"
+                          className={`min-w-0 w-full rounded-lg sm:rounded-xl border border-gray-300/50 bg-white/70 text-center font-bold text-gray-800 outline-none focus:ring-2 focus:ring-indigo-400 ${
+                            compact
+                              ? "px-1 py-1.5 sm:px-3 sm:py-2 text-sm sm:text-base"
+                              : "px-3 py-2"
+                          }`}
+                          aria-label={`Nombre de points à modifier pour ${p.player_name}`}
+                        />
+
+                        <button
+                          onClick={() => {
+                            const value = Number(customPoints[p.id] ?? 0);
+                            if (Number.isFinite(value) && value > 0) {
+                              changeScore(p.id, value);
+                              setCustomPoints(prev => ({ ...prev, [p.id]: "0" }));
+                            }
+                          }}
+                          disabled={
+                            !Number.isFinite(Number(customPoints[p.id] ?? 0)) ||
+                            Number(customPoints[p.id] ?? 0) <= 0
+                          }
+                          className={`rounded-lg sm:rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold disabled:opacity-40 ${
+                            compact
+                              ? "px-2 sm:px-3 py-1.5 sm:py-2 text-sm sm:text-base"
+                              : "flex-1 px-3 py-2 text-sm"
+                          }`}
+                          aria-label={`Ajouter des points à ${p.player_name}`}
+                        >
+                          +
+                        </button>
+
+                        <button
+                          onClick={() => {
+                            const value = Number(customPoints[p.id] ?? 0);
+                            if (Number.isFinite(value) && value > 0) {
+                              changeScore(p.id, -value);
+                              setCustomPoints(prev => ({ ...prev, [p.id]: "0" }));
+                            }
+                          }}
+                          disabled={
+                            !Number.isFinite(Number(customPoints[p.id] ?? 0)) ||
+                            Number(customPoints[p.id] ?? 0) <= 0
+                          }
+                          className={`rounded-lg sm:rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold disabled:opacity-40 ${
+                            compact
+                              ? "px-2 sm:px-3 py-1.5 sm:py-2 text-sm sm:text-base"
+                              : "flex-1 px-3 py-2 text-sm"
+                          }`}
+                          aria-label={`Retirer des points à ${p.player_name}`}
+                        >
+                          −
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
+
 
                 {/* SCORE ET BOUTONS + / - */}
                 <div className={`flex items-center justify-center ${
-                  compact
-                    ? "gap-1 sm:gap-3 my-2 sm:my-5"
-                    : "gap-3 my-5"
+                  inlineMode
+                    ? "gap-1 my-0 flex-shrink-0"
+                    : compact
+                      ? "gap-1 sm:gap-3 my-2 sm:my-5"
+                      : "gap-3 my-5"
                 }`}>
                   <button
                     onClick={() => changeScore(p.id, -1)}
                     className={`rounded-xl bg-white/80 hover:bg-white text-gray-800 flex items-center justify-center shadow-sm active:scale-95 flex-shrink-0 ${
-                      compact
+                      inlineMode
+                      ? "w-7 h-7 sm:w-10 sm:h-10 sm:rounded-xl"
+                      : compact
                         ? "w-8 h-8 sm:w-14 sm:h-14 sm:rounded-2xl"
                         : "w-14 h-14 rounded-2xl"
                     }`}
@@ -1295,7 +1380,9 @@ export default function CompteurPoints({ user, authUser }) {
                       }
                     }}
                     className={`min-w-0 text-center font-black tabular-nums text-gray-900 border-0 border-b-2 border-gray-400/40 focus:border-indigo-500 focus:outline-none bg-transparent ${
-                      compact
+                      inlineMode
+                      ? "w-12 text-xl"
+                      : compact
                         ? "w-full text-2xl sm:text-5xl py-1 sm:py-2"
                         : "w-36 text-5xl py-2"
                     }`}
@@ -1305,7 +1392,9 @@ export default function CompteurPoints({ user, authUser }) {
                   <button
                     onClick={() => changeScore(p.id, 1)}
                     className={`rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white flex items-center justify-center shadow-sm active:scale-95 flex-shrink-0 ${
-                      compact
+                      inlineMode
+                      ? "w-7 h-7 sm:w-10 sm:h-10 sm:rounded-xl"
+                      : compact
                         ? "w-8 h-8 sm:w-14 sm:h-14 sm:rounded-2xl"
                         : "w-14 h-14 rounded-2xl"
                     }`}
@@ -1316,70 +1405,72 @@ export default function CompteurPoints({ user, authUser }) {
                 </div>
 
                 {/* AJOUT / RETRAIT DE POINTS PERSONNALISÉS */}
-                <div className={`flex gap-1 sm:gap-2 ${
-                  compact ? "mt-1 sm:mt-4" : "mt-4"
-                }`}>
-                  <input
-                    type="number"
-                    min="0"
-                    value={customPoints[p.id] ?? "0"}
-                    onChange={e => setCustomPoints(prev => ({
-                      ...prev,
-                      [p.id]: e.target.value
-                    }))}
-                    placeholder="Valeur"
-                    className={`min-w-0 w-full rounded-lg sm:rounded-xl border border-gray-300/50 bg-white/70 text-center font-bold text-gray-800 outline-none focus:ring-2 focus:ring-indigo-400 ${
-                      compact
-                        ? "px-1 py-1.5 sm:px-3 sm:py-2 text-sm sm:text-base"
-                        : "px-3 py-2"
-                    }`}
-                    aria-label={`Nombre de points à modifier pour ${p.player_name}`}
-                  />
+                {!inlineMode && (
+                  <div className={`flex gap-1 sm:gap-2 ${
+                    compact ? "mt-1 sm:mt-4" : "mt-4"
+                  }`}>
+                    <input
+                      type="number"
+                      min="0"
+                      value={customPoints[p.id] ?? "0"}
+                      onChange={e => setCustomPoints(prev => ({
+                        ...prev,
+                        [p.id]: e.target.value
+                      }))}
+                      placeholder="Valeur"
+                      className={`min-w-0 w-full rounded-lg sm:rounded-xl border border-gray-300/50 bg-white/70 text-center font-bold text-gray-800 outline-none focus:ring-2 focus:ring-indigo-400 ${
+                        compact
+                          ? "px-1 py-1.5 sm:px-3 sm:py-2 text-sm sm:text-base"
+                          : "px-3 py-2"
+                      }`}
+                      aria-label={`Nombre de points à modifier pour ${p.player_name}`}
+                    />
 
-                  <button
-                    onClick={() => {
-                      const value = Number(customPoints[p.id] ?? 0);
-                      if (Number.isFinite(value) && value > 0) {
-                        changeScore(p.id, value);
-                        setCustomPoints(prev => ({ ...prev, [p.id]: "0" }));
+                    <button
+                      onClick={() => {
+                        const value = Number(customPoints[p.id] ?? 0);
+                        if (Number.isFinite(value) && value > 0) {
+                          changeScore(p.id, value);
+                          setCustomPoints(prev => ({ ...prev, [p.id]: "0" }));
+                        }
+                      }}
+                      disabled={
+                        !Number.isFinite(Number(customPoints[p.id] ?? 0)) ||
+                        Number(customPoints[p.id] ?? 0) <= 0
                       }
-                    }}
-                    disabled={
-                      !Number.isFinite(Number(customPoints[p.id] ?? 0)) ||
-                      Number(customPoints[p.id] ?? 0) <= 0
-                    }
-                    className={`rounded-lg sm:rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold disabled:opacity-40 ${
-                      compact
-                        ? "px-2 sm:px-3 py-1.5 sm:py-2 text-sm sm:text-base"
-                        : "flex-1 px-3 py-2 text-sm"
-                    }`}
-                    aria-label={`Ajouter des points à ${p.player_name}`}
-                  >
-                    +
-                  </button>
+                      className={`rounded-lg sm:rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold disabled:opacity-40 ${
+                        compact
+                          ? "px-2 sm:px-3 py-1.5 sm:py-2 text-sm sm:text-base"
+                          : "flex-1 px-3 py-2 text-sm"
+                      }`}
+                      aria-label={`Ajouter des points à ${p.player_name}`}
+                    >
+                      +
+                    </button>
 
-                  <button
-                    onClick={() => {
-                      const value = Number(customPoints[p.id] ?? 0);
-                      if (Number.isFinite(value) && value > 0) {
-                        changeScore(p.id, -value);
-                        setCustomPoints(prev => ({ ...prev, [p.id]: "0" }));
+                    <button
+                      onClick={() => {
+                        const value = Number(customPoints[p.id] ?? 0);
+                        if (Number.isFinite(value) && value > 0) {
+                          changeScore(p.id, -value);
+                          setCustomPoints(prev => ({ ...prev, [p.id]: "0" }));
+                        }
+                      }}
+                      disabled={
+                        !Number.isFinite(Number(customPoints[p.id] ?? 0)) ||
+                        Number(customPoints[p.id] ?? 0) <= 0
                       }
-                    }}
-                    disabled={
-                      !Number.isFinite(Number(customPoints[p.id] ?? 0)) ||
-                      Number(customPoints[p.id] ?? 0) <= 0
-                    }
-                    className={`rounded-lg sm:rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold disabled:opacity-40 ${
-                      compact
-                        ? "px-2 sm:px-3 py-1.5 sm:py-2 text-sm sm:text-base"
-                        : "flex-1 px-3 py-2 text-sm"
-                    }`}
-                    aria-label={`Retirer des points à ${p.player_name}`}
-                  >
-                    −
-                  </button>
-                </div>
+                      className={`rounded-lg sm:rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold disabled:opacity-40 ${
+                        compact
+                          ? "px-2 sm:px-3 py-1.5 sm:py-2 text-sm sm:text-base"
+                          : "flex-1 px-3 py-2 text-sm"
+                      }`}
+                      aria-label={`Retirer des points à ${p.player_name}`}
+                    >
+                      −
+                    </button>
+                  </div>
+                )}
               </div>
             );
           })}
