@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
+import { supabase } from "./supabaseClient";
 import CountUp from "react-countup";
 import { Phone, Mail } from "lucide-react";
 import FacebookWidget from "./FacebookWidget";
@@ -13,6 +14,47 @@ export default function HomePublicContent({
   planningImageUrl,
   setZoomOpen,
 }) {
+
+  const [jeuxAleatoires, setJeuxAleatoires] = useState([]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const chargerJeuxAleatoires = async () => {
+      const { data, error } = await supabase
+        .from("jeux")
+        .select("id, nom, couverture_url")
+        .not("couverture_url", "is", null);
+
+      if (error) {
+        console.error("Erreur chargement couvertures :", error);
+        return;
+      }
+
+      if (cancelled) return;
+
+      // Mélange aléatoire des jeux
+      const jeuxMelanges = [...(data || [])].filter(
+        (jeu) => jeu.couverture_url?.trim()
+      );
+
+      for (let i = jeuxMelanges.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [jeuxMelanges[i], jeuxMelanges[j]] = [
+          jeuxMelanges[j],
+          jeuxMelanges[i],
+        ];
+      }
+
+      setJeuxAleatoires(jeuxMelanges.slice(0, 6));
+    };
+
+    chargerJeuxAleatoires();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   return (
     <>
       {/* STATS */}
@@ -149,13 +191,23 @@ export default function HomePublicContent({
             </p>
           </div>
 
-          {/* Illustration */}
-          <div className="flex justify-center">
-            <img
-              src="https://laloidescartes.my.canva.site/_assets/media/5f69b9aa7a56910fe6138d919c8214ee.jpg"
-              alt="Illustration jeux de société"
-              className="rounded-xl shadow-md max-h-80 object-contain"
-            />
+          {/* Couvertures aléatoires de la ludothèque */}
+          <div className="flex justify-center items-center">
+            <div className="grid grid-cols-3 gap-3 w-full max-w-md">
+              {jeuxAleatoires.map((jeu) => (
+                <div
+                  key={jeu.id}
+                  className="aspect-[2/3] overflow-hidden rounded-xl shadow-md bg-gray-100"
+                >
+                  <img
+                    src={jeu.couverture_url}
+                    alt={jeu.nom}
+                    loading="lazy"
+                    className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
+                  />
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       </section>
