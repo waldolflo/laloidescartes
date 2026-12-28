@@ -1,0 +1,26 @@
+{
+  "id": "/",
+  "name": "La Loi des Cartes",
+  "short_name": "Loi des Cartes",
+  "description": "La ludothèque de La Loi des Cartes",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#2e1065",
+  "theme_color": "#2e1065",
+  "icons": [
+    {
+      "src": "/logo_loidc_192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/logo_loidc_512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
